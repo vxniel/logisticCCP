@@ -13,7 +13,7 @@
 <small>⚠️ En Chrome el favorito <b>no corre si lo tocas desde la lista de favoritos</b>: hay que escribir <b>pk</b> en la barra de direcciones y tocar la sugerencia. Hay que repetirlo cada vez que se recarga la página del ERP. Aquí sí suena la voz del asistente.</small>
 <h2 style="font-size:15px;margin:14px 0 4px">Barra</h2><small><b>PB / FV / F / Todas</b> elige la zona · <b>AUTO</b> activa/desactiva · <b>⏭</b> salta · <b>↺</b> reinicia · <b>↕</b> orden lista/ubicación · <b>?</b> diagnóstico</small>
 <script>var S='';
-function listo(code){code=code.replace(/\s*\n\s*/g,' ');S='javascript:'+encodeURIComponent('(function(){'+code+'})();').replace(/%20/g,' ');document.getElementById('t').value=S}
+function listo(code){S='javascript:'+encodeURIComponent('(function(){'+code+'\n})();').replace(/%20/g,' ');document.getElementById('t').value=S}
 var x=new XMLHttpRequest();x.open('GET','auto.js?'+Date.now());x.onload=function(){listo(x.responseText)};x.onerror=function(){document.getElementById('t').value='No se pudo cargar el script. Reintenta.'};x.send();
 var y=new XMLHttpRequest();y.open('GET','pick.user.js?'+Date.now());y.onload=function(){document.getElementById('u').value=y.responseText};y.send();
 function cu(){var t=document.getElementById('u');t.select();t.setSelectionRange(0,999999);var ok=false;try{ok=document.execCommand('copy')}catch(e){}document.getElementById('m2').textContent=ok?'✅ Script copiado':'Mantén presionado el cuadro y elige Copiar'}
