@@ -92,8 +92,20 @@
     evt(uInp, 'input'); evt(uInp, 'change'); evt(uInp, 'keydown', 13); evt(uInp, 'keypress', 13); evt(uInp, 'keyup', 13);
     ultCod = it.cod + it.ub; ultFill = new Date().getTime();
     hablar(limpiaDes(it.des));
-    setTimeout(function () { var r = buscarInputs(); if (r.p) { try { r.p.focus(); } catch (e) {} } }, 250);
+    focoHasta = new Date().getTime() + 6000; var ms = [150, 400, 800, 1400], k;
+    for (k = 0; k < ms.length; k++) setTimeout(irAProducto, ms[k]);
   }
+  // Deja el cursor en "Producto" (reintenta unos segundos porque la página suele devolver el foco a Ubicación)
+  var focoHasta = 0;
+  function irAProducto() {
+    try {
+      var r = buscarInputs(), p = r.p, u = r.u; if (!p || !u) return;
+      if (document.activeElement === p) return;
+      if (p.value) return;
+      p.focus(); try { p.click(); } catch (e) {} try { if (p.setSelectionRange) p.setSelectionRange(0, 0); } catch (e) {}
+    } catch (e) {}
+  }
+  setInterval(function () { if (new Date().getTime() < focoHasta) irAProducto(); }, 300);
   // ---- Rotación mensual (la misma de la app de bodega, en Firebase): cada persona prioriza SU zona ----
   var NOMBRES = ['VICTOR URRA', 'IAN FIERRO', 'APOYO', 'JUAN PABLO'], ORD = ['F', 'FV', 'PB', 'VA'];
   function mesKey() { var d = new Date(), m = d.getMonth() + 1; return d.getFullYear() + '-' + (m < 10 ? '0' + m : m); }
