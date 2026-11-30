@@ -761,6 +761,23 @@ body.locked #section-produccion{display:none!important}
   </div>
 </div>
 
+<div id="vcto-detalle-modal" style="display:none;position:fixed;top:0;right:0;bottom:0;left:0;background:rgba(0,0,0,.7);z-index:9997;align-items:flex-end;justify-content:center" onclick="if(event.target===this)vctoCerrarDetalle()">
+  <div style="background:#0d1117;border:1px solid #21262d;border-radius:14px 14px 0 0;max-width:600px;width:100%;max-height:80vh;overflow-y:auto;padding:18px">
+    <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:12px">
+      <div>
+        <div style="font-size:11px;color:#7d8590;text-transform:uppercase;letter-spacing:.03em">Historial de vencimientos</div>
+        <div id="vcto-det-titulo" style="font-size:14px;font-weight:700;color:#e6edf3;margin-top:2px"></div>
+      </div>
+      <button onclick="vctoCerrarDetalle()" style="background:none;border:none;color:#7d8590;font-size:22px;cursor:pointer;padding:0 4px">✕</button>
+    </div>
+    <div id="vcto-det-resumen" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px"></div>
+    <div id="vcto-det-lista" style="display:flex;flex-direction:column;gap:6px"></div>
+    <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap">
+      <button class="mod-back-btn" onclick="exportVctoExcel(window._vctoDetCod)">📊 Excel de este producto</button>
+      <button class="mod-back-btn" onclick="exportVctoPDF(window._vctoDetCod)">📄 PDF de este producto</button>
+    </div>
+  </div>
+</div>
 <div id="vz-detalle-modal" style="display:none;position:fixed;top:0;right:0;bottom:0;left:0;background:rgba(0,0,0,.7);z-index:9997;align-items:flex-end;justify-content:center" onclick="if(event.target===this)cerrarVzDetalleProducto()">
   <div style="background:#0d1117;border:1px solid #21262d;border-radius:14px 14px 0 0;max-width:600px;width:100%;max-height:80vh;overflow-y:auto;padding:18px">
     <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:12px">
@@ -3162,11 +3179,18 @@ function nuevoProductoSave() {
     <!-- Historial -->
     <div class="mod-card" id="vcto-history-card" style="display:none">
       <div class="mod-step-label">📋 Historial de vencimientos registrados</div>
+      <div class="mod-step-desc">Es un registro permanente: cada vencimiento nuevo se suma y los anteriores se conservan. Toca un registro para ver todo el historial de ese producto.</div>
+      <div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap;align-items:center">
+        <input id="vcto-h-from" type="date" onchange="renderVctoHistory()" style="flex:1 1 120px;padding:8px;background:#0d1117;color:#e6edf3;border:1px solid #30363d;border-radius:6px;font-family:inherit;font-size:12px"/>
+        <input id="vcto-h-to" type="date" onchange="renderVctoHistory()" style="flex:1 1 120px;padding:8px;background:#0d1117;color:#e6edf3;border:1px solid #30363d;border-radius:6px;font-family:inherit;font-size:12px"/>
+        <button class="mod-back-btn" onclick="vctoHistRango('hoy')">Hoy</button>
+        <button class="mod-back-btn" onclick="vctoHistRango('todo')">Todo</button>
+      </div>
+      <div id="vcto-h-info" class="mod-step-desc" style="margin-top:6px"></div>
       <div id="vcto-history-list" style="margin-top:8px;display:flex;flex-direction:column;gap:6px"></div>
       <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">
         <button class="mod-back-btn" onclick="exportVctoExcel()">📊 Exportar Excel</button>
         <button class="mod-back-btn" onclick="exportVctoPDF()">📄 Exportar PDF</button>
-        <button class="mod-back-btn" onclick="vctoClearHistory()">🗑 Limpiar historial</button>
       </div>
     </div>
 
@@ -4977,23 +5001,58 @@ function vctoSave() {
   vctoCodEl.focus();
 }
 
-function renderVctoHistory() {
-  const hist = JSON.parse(localStorage.getItem('dimerc_vcto_hist')||'[]');
-  const card = document.getElementById('vcto-history-card');
-  const list = document.getElementById('vcto-history-list');
-  if(!hist.length) { card.style.display='none'; return; }
-  card.style.display='block';
-  list.innerHTML = hist.map(h=>`<div class="hist-item">
-    <div class="hist-item-name">⏰ ${h.desc}</div>
-    <div class="hist-item-sub">Código: <b style="color:#e6edf3">${h.cod}</b> · <span>${h.de}</span> → <span style="color:#3fb950">${h.a}</span></div>
-    <div class="hist-item-user">✏️ ${h.user} · ${h.ts}</div>
-  </div>`).join('');
-}
-
-function vctoClearHistory() {
-  localStorage.removeItem('dimerc_vcto_hist');
+function vctoHistRango(k) {
+  const f = document.getElementById('vcto-h-from'), t = document.getElementById('vcto-h-to');
+  if (k === 'hoy') { f.value = t.value = histYMD(getOfficialNow()); } else { f.value = ''; t.value = ''; }
   renderVctoHistory();
 }
+// Registros de vencimiento (todos, nunca se borran) dentro del rango elegido; más reciente primero. cod opcional = solo ese producto.
+function vctoHistEntries(cod, sinRango) {
+  const hist = JSON.parse(localStorage.getItem('dimerc_vcto_hist')||'[]');
+  const g = id => { const e = document.getElementById(id); return e ? e.value : ''; };
+  const fv = sinRango ? '' : g('vcto-h-from'), tv = sinRango ? '' : g('vcto-h-to');
+  const desde = fv ? new Date(fv + 'T00:00:00') : null, hasta = tv ? new Date(tv + 'T23:59:59.999') : null;
+  return hist.map(h => ({ h, d: histParseTs(h) })).filter(x => {
+    if (cod && String(x.h.cod) !== String(cod)) return false;
+    if (!desde && !hasta) return true;
+    if (!x.d) return false;
+    if (desde && x.d < desde) return false;
+    if (hasta && x.d > hasta) return false;
+    return true;
+  }).sort((a,b) => (b.d||0) - (a.d||0)).map(x => x.h);
+}
+
+function renderVctoHistory() {
+  const total = JSON.parse(localStorage.getItem('dimerc_vcto_hist')||'[]').length;
+  const card = document.getElementById('vcto-history-card');
+  const list = document.getElementById('vcto-history-list');
+  if(!total) { card.style.display='none'; return; }
+  card.style.display='block';
+  const hist = vctoHistEntries(), MAX = 100;
+  const info = document.getElementById('vcto-h-info');
+  if (info) info.textContent = hist.length + ' registro' + (hist.length===1?'':'s') + ' en el rango' + (hist.length > MAX ? ' (se muestran los ' + MAX + ' más recientes; el Excel/PDF trae todos)' : '');
+  list.innerHTML = hist.length ? hist.slice(0, MAX).map(h=>`<div class="hist-item" style="cursor:pointer" onclick="vctoAbrirDetalle('${String(h.cod).replace(/'/g,'')}')">
+    <div class="hist-item-name">⏰ ${h.desc}</div>
+    <div class="hist-item-sub">Código: <b style="color:#e6edf3">${h.cod}</b> · <span>${h.de}</span> → <span style="color:#3fb950">${h.a}</span></div>
+    <div class="hist-item-user">✏️ ${h.user} · ${h.ts} · <span style="color:#58a6ff">ver historial ›</span></div>
+  </div>`).join('') : '<div style="font-size:12px;color:#484f58;text-align:center;padding:10px">Sin registros en este rango.</div>';
+}
+
+function vctoAbrirDetalle(cod) {
+  const regs = vctoHistEntries(cod, true), p = (typeof DATA !== 'undefined') ? DATA.find(d => String(d.cod) === String(cod)) : null;
+  window._vctoDetCod = cod;
+  const desc = (regs[0] && regs[0].desc) || (p && p.desc) || '';
+  document.getElementById('vcto-det-titulo').textContent = desc + ' · ' + cod;
+  const chip = (t, c) => `<span style="font-size:11px;font-weight:700;padding:4px 10px;border-radius:12px;background:#161b22;border:1px solid #30363d;color:${c||'#e6edf3'}">${t}</span>`;
+  document.getElementById('vcto-det-resumen').innerHTML = chip(regs.length + ' registro' + (regs.length===1?'':'s'), '#58a6ff') + chip('Vencimiento actual: ' + ((p && p.vcto) || (regs[0] && regs[0].a) || '—'), '#3fb950');
+  document.getElementById('vcto-det-lista').innerHTML = regs.map((h,i)=>`<div class="hist-item" style="${i===0?'border-color:#3fb950':''}">
+    <div class="hist-item-sub"><span>${h.de||'—'}</span> → <span style="color:#3fb950;font-weight:700">${h.a}</span>${i===0?' <span style="color:#3fb950">· vigente</span>':''}</div>
+    ${h.elab ? '<div class="hist-item-sub">🏭 Elaboración: ' + h.elab + '</div>' : ''}
+    <div class="hist-item-user">✏️ ${h.user||''} · ${h.ts||''}</div>
+  </div>`).join('') || '<div style="font-size:12px;color:#484f58;text-align:center;padding:10px">Sin registros.</div>';
+  document.getElementById('vcto-detalle-modal').style.display = 'flex';
+}
+function vctoCerrarDetalle() { document.getElementById('vcto-detalle-modal').style.display = 'none'; }
 
 function getVctoAllRows() {
   const filtro = document.getElementById('vcto-export-filter').value;
@@ -5328,16 +5387,17 @@ function exportElabPDF() {
   doc.save(`FechaElaboracion(${fecha}).pdf`);
 }
 
-function getVctoRows() {
-  const hist = JSON.parse(localStorage.getItem('dimerc_vcto_hist')||'[]');
+function getVctoRows(cod) {
+  const hist = cod ? vctoHistEntries(cod, true) : vctoHistEntries();
   return hist.map(h => ({
     Fecha: h.ts, Codigo: h.cod, Producto: h.desc,
     VencimientoAnterior: h.de, VencimientoNuevo: h.a, Usuario: h.user
   }));
 }
 
-function exportVctoExcel() {
-  const rows = getVctoRows();
+function exportVctoExcel(cod) {
+  if (typeof cod !== 'string') cod = '';
+  const rows = getVctoRows(cod);
   if(!rows.length) { alert('No hay historial para exportar.'); return; }
   const ws = XLSX.utils.json_to_sheet(rows);
   ws['!cols'] = [{wch:20},{wch:10},{wch:45},{wch:18},{wch:18},{wch:14}];
@@ -5350,8 +5410,9 @@ function exportVctoExcel() {
   XLSX.writeFile(wb, `Vencimientos(${fecha}).xlsx`);
 }
 
-function exportVctoPDF() {
-  const rows = getVctoRows();
+function exportVctoPDF(cod) {
+  if (typeof cod !== 'string') cod = '';
+  const rows = getVctoRows(cod);
   if(!rows.length) { alert('No hay historial para exportar.'); return; }
   const { jsPDF } = window.jspdf;
   const doc = new jsPDF({ orientation: 'landscape', unit: 'pt', format: 'a4' });
