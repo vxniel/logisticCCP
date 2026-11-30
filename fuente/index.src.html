@@ -3413,6 +3413,12 @@ function nuevoProductoSave() {
       <h2 class="mp-sec-title" id="mp-rack-title"></h2>
       <div class="mp-rack" style="margin-top:8px"><div class="mp-grid" id="mp-grid"></div></div>
     </div>
+    <div id="mp-export" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;align-items:center">
+      <span class="mp-sub" style="margin:0">📄 Exportar PDF:</span>
+      <button class="mod-back-btn" type="button" onclick="mpExportPDF('fila')">Esta fila</button>
+      <button class="mod-back-btn" type="button" onclick="mpExportPDF('sec')">Todo el rack / lado</button>
+      <button class="mod-back-btn" type="button" onclick="mpExportPDF('zona')">Toda la zona (lista)</button>
+    </div>
     <div class="mp-detail" id="mp-detail" hidden></div>
     <p class="mp-note">Altura 1 es la más baja. Cada ubicación es Zona-Calle-Lado-Fila-Altura-Departamento (ej. PB-02-01-03-04-D). El color de las filas muestra cuántos productos tienen. Los datos se leen en vivo de la app.</p>
   </div>
@@ -6662,6 +6668,72 @@ function mpRenderDetail() {
         <button id="${id}-b" class="mp-save" type="button" disabled onclick="mpGuardarStock('${mpEsc(p.cod)}','${mpEsc(p.loc)}','${id}')">Guardar</button>
         <span id="${id}-fb" class="mp-fb" role="status"></span></div></li>`;
   }).join('') + '</ul>';
+}
+
+// ── Exportar el mapa a PDF según la selección (fila actual / rack-lado completo / zona completa) ──
+function mpPdfTxt(t) { return String(t == null ? '' : t).replace(/[^\x20-\x7EÀ-ÿ]/g, ' ').replace(/\s+/g, ' ').trim(); }
+function mpPdfFilaPage(doc, zona, sec, fila, nueva) {
+  const sc = mpIdx[zona][sec], fl = sc[fila] || {};
+  const alts = new Set(), deps = new Set();
+  Object.values(sc).forEach(f => Object.keys(f).forEach(k => { const [a, d] = k.split('-'); alts.add(a); deps.add(d); }));
+  const A = Array.from(alts).sort().reverse(), D = Array.from(deps).sort(), fs = String(fila).padStart(2, '0');
+  if (nueva) doc.addPage();
+  const l = mpSecLabel(zona, sec), nProd = mpFilaTotal(zona, sec, fila);
+  doc.setFontSize(13); doc.setFont(undefined, 'bold');
+  doc.text(`Mapa de bodega — ${zona}-${sec} · ${l.t} · ${l.s} · Fila ${fs}`, 30, 26);
+  doc.setFont(undefined, 'normal'); doc.setFontSize(8.5);
+  doc.text(`${nProd} producto${nProd !== 1 ? 's' : ''} · vista de frente (altura 1 abajo) · [n] = stock en esa ubicación · Generado: ${getOfficialNow().toLocaleString('es-CL')}`, 30, 40);
+  const body = A.map(a => [ { content: 'Alt. ' + parseInt(a, 10), styles: { halign: 'center', fontStyle: 'bold', fillColor: [225, 232, 245] } } ].concat(D.map(d => {
+    const it = (fl[a + '-' + d] || []).slice().sort((x, y) => String(x.cod).localeCompare(String(y.cod)));
+    if (!it.length) return { content: d + '-' + a + '\n—', styles: { textColor: [150, 150, 150] } };
+    return d + '-' + a + '  (' + it.length + ')\n' + it.map(p => p.cod + ' ' + mpPdfTxt(p.desc) + '  [' + p.stock + ']').join('\n');
+  })));
+  const colW = (782 - 38) / D.length;
+  const cs = { 0: { cellWidth: 38 } }; D.forEach((d, i) => cs[i + 1] = { cellWidth: colW });
+  doc.autoTable({
+    startY: 50, head: [['Altura'].concat(D.map(d => 'Dpto. ' + d))], body,
+    styles: { fontSize: 7, cellPadding: 3, valign: 'top', overflow: 'linebreak', lineColor: [190, 190, 190], lineWidth: 0.4 },
+    headStyles: { fillColor: [31, 56, 84], halign: 'center', fontSize: 8 },
+    columnStyles: cs, margin: { left: 30, right: 30, bottom: 28 },
+    didParseCell: h => { if (h.section === 'body' && h.column.index > 0 && typeof h.cell.raw === 'string') h.cell.styles.fillColor = [248, 250, 253]; }
+  });
+}
+function mpPdfPie(doc) {
+  const n = doc.internal.getNumberOfPages(), W = doc.internal.pageSize.getWidth(), H = doc.internal.pageSize.getHeight();
+  for (let i = 1; i <= n; i++) { doc.setPage(i); doc.setFontSize(7.5); doc.setTextColor(120); doc.text('By: Vxniel', 30, H - 14); doc.text(`Página ${i} de ${n}`, W - 30, H - 14, { align: 'right' }); doc.setTextColor(0); }
+}
+function mpExportPDF(modo) {
+  if (!window.jspdf || !mpIdx || !mp.sec) { alert('No se pudo generar el PDF (la librería aún no carga o no hay datos). Reintenta en unos segundos.'); return; }
+  const { jsPDF } = window.jspdf, doc = new jsPDF({ orientation: 'landscape', unit: 'pt', format: 'a4' });
+  const hoy = (d => String(d.getDate()).padStart(2, '0') + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + d.getFullYear())(getOfficialNow());
+  let nombre;
+  if (modo === 'fila') {
+    mpPdfFilaPage(doc, mp.zona, mp.sec, mp.fila, false);
+    nombre = `Mapa_${mp.zona}-${mp.sec}_Fila${String(mp.fila).padStart(2, '0')}(${hoy}).pdf`;
+  } else if (modo === 'sec') {
+    const fs = Object.keys(mpIdx[mp.zona][mp.sec]).map(Number).sort((a, b) => a - b);
+    fs.forEach((f, i) => mpPdfFilaPage(doc, mp.zona, mp.sec, f, i > 0));
+    nombre = `Mapa_${mp.zona}-${mp.sec}_completo(${hoy}).pdf`;
+  } else {
+    const rows = [];
+    Object.keys(mpIdx[mp.zona]).sort().forEach(sec => {
+      Object.keys(mpIdx[mp.zona][sec]).map(Number).sort((a, b) => a - b).forEach(f => {
+        const fl = mpIdx[mp.zona][sec][f];
+        Object.keys(fl).sort((a, b) => { const [aa, ad] = a.split('-'), [ba, bd] = b.split('-'); return ad.localeCompare(bd) || ba.localeCompare(aa); }).forEach(k => {
+          fl[k].slice().sort((x, y) => String(x.cod).localeCompare(String(y.cod))).forEach(p => rows.push([`${mp.zona}-${sec}-${String(f).padStart(2, '0')}-${k}`, p.cod, mpPdfTxt(p.desc), p.stock]));
+        });
+      });
+    });
+    doc.setFontSize(13); doc.setFont(undefined, 'bold'); doc.text(`Mapa de bodega — Zona ${mp.zona} completa`, 30, 26);
+    doc.setFont(undefined, 'normal'); doc.setFontSize(8.5); doc.text(`${rows.length} ubicaciones con producto · Generado: ${getOfficialNow().toLocaleString('es-CL')}`, 30, 40);
+    doc.autoTable({ startY: 50, head: [['Ubicación', 'Código', 'Producto', 'Stock']], body: rows,
+      styles: { fontSize: 7.5, cellPadding: 3, overflow: 'linebreak' }, headStyles: { fillColor: [31, 56, 84], halign: 'center' },
+      columnStyles: { 0: { cellWidth: 100, fontStyle: 'bold' }, 1: { cellWidth: 60, halign: 'center' }, 2: { cellWidth: 520 }, 3: { cellWidth: 60, halign: 'right' } },
+      margin: { left: 30, right: 30, bottom: 28 } });
+    nombre = `Mapa_zona_${mp.zona}(${hoy}).pdf`;
+  }
+  mpPdfPie(doc);
+  doc.save(nombre);
 }
 function mpRenderAll() {
   mpEnsure(); mpRenderTabs(); mpRenderFilas(); mpRenderGrid(); mpRenderDetail();
