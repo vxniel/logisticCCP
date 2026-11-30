@@ -86,10 +86,24 @@
     var m = body.match(/Cantidad(?!\s*(SKU|Total))\s*:?\s*\n?\s*(\d+(?:[.,]\d+)?)/i);
     return m ? m[2] : 0;
   }
-  function evt(el, tipo, kc) { var e; try { e = document.createEvent('Event'); e.initEvent(tipo, true, true); if (kc) { e.keyCode = kc; e.which = kc; e.key = 'Enter'; } el.dispatchEvent(e); } catch (x) {} }
+  function evt(el, tipo, kc) {
+    var e;
+    try {
+      if (kc && /^key/.test(tipo) && window.KeyboardEvent) {
+        e = new KeyboardEvent(tipo, { bubbles: true, cancelable: true, key: 'Enter', code: 'Enter' });
+        try { Object.defineProperty(e, 'keyCode', { get: function () { return kc; } }); Object.defineProperty(e, 'which', { get: function () { return kc; } }); Object.defineProperty(e, 'charCode', { get: function () { return tipo === 'keypress' ? kc : 0; } }); } catch (x) {}
+      } else { e = document.createEvent('Event'); e.initEvent(tipo, true, true); if (kc) { e.keyCode = kc; e.which = kc; e.key = 'Enter'; } }
+      el.dispatchEvent(e);
+    } catch (x) {}
+  }
+  function enterUbic() {
+    if (!uInp) return;
+    evt(uInp, 'keydown', 13); evt(uInp, 'keypress', 13); evt(uInp, 'keyup', 13);
+    try { var $ = window.jQuery; if ($) { $(uInp).trigger($.Event('keydown', { which: 13, keyCode: 13 })).trigger($.Event('keypress', { which: 13, keyCode: 13 })).trigger($.Event('keyup', { which: 13, keyCode: 13 })); } } catch (x) {}
+  }
   function llenar(it) {
     if (!uInp) return; uInp.focus(); uInp.value = it.ub;
-    evt(uInp, 'input'); evt(uInp, 'change'); evt(uInp, 'keydown', 13); evt(uInp, 'keypress', 13); evt(uInp, 'keyup', 13);
+    evt(uInp, 'input'); evt(uInp, 'change'); enterUbic();
     ultCod = it.cod + it.ub; ultFill = new Date().getTime();
     hablar(limpiaDes(it.des));
     focoHasta = new Date().getTime() + 6000; var ms = [150, 400, 800, 1400], k;
@@ -162,6 +176,8 @@
     var b = barra.getElementsByTagName('button'), i; for (i = 0; i < b.length; i++) { var z = b[i].getAttribute('data-z'); if (z) { b[i].style.background = (cfg.modo === 'man' && z === cfg.zona) ? '#16a34a' : '#374151'; } }
     barra.querySelector('[data-m]').style.background = cfg.modo === 'auto' ? '#16a34a' : '#374151';
     barra.querySelector('[data-a]').style.background = cfg.auto ? '#16a34a' : '#b91c1c'; barra.querySelector('[data-a]').textContent = cfg.auto ? 'AUTO' : 'OFF';
+    var bloq = pInp && uInp && uInp.value && (pInp.disabled || pInp.readOnly) && ultFill && (new Date().getTime() - ultFill > 1500);
+    if (bloq) { info.innerHTML = '<b style="color:#fbbf24">⚠️ Producto bloqueado: el ERP no validó la ubicación. Toca ↵ para reenviar Enter.</b>'; return; }
     if (msgEst) { info.innerHTML = '<b>' + msgEst + '</b>'; return; }
     info.innerHTML = sig ? ('<b>' + (tot - pend.length + 1) + '/' + tot + '</b> ' + sig.ub + ' · ' + sig.cod + '<br><span style="opacity:.75">' + (sig.des || '').substr(0, 38) + '</span>') : (tot ? '✔ Zona ' + cfg.zona + ' lista (' + tot + ')' : 'Sin filas para ' + cfg.zona + ' (' + items.length + ' en pantalla)');
   }
@@ -181,7 +197,8 @@
     b = bt(cfg.voz ? '🔊' : '🔇'); b.title = 'Voz'; b.onclick = function () { cfg.voz = !cfg.voz; cfgSet(cfg); this.textContent = cfg.voz ? '🔊' : '🔇'; activarVoz(); if (cfg.voz) hablar('Voz activada'); }; barra.appendChild(b);
     b = bt(cfg.tono ? '🔔' : '🔕'); b.title = 'Pitidos'; b.onclick = function () { cfg.tono = !cfg.tono; cfgSet(cfg); this.textContent = cfg.tono ? '🔔' : '🔕'; activarVoz(); pitar('ubi'); }; barra.appendChild(b);
     b = bt('🗣'); b.title = 'Diagnóstico de voz'; b.onclick = diagVoz; barra.appendChild(b);
-    b = bt('?'); b.title = 'Diagnóstico'; b.onclick = function () { var r = buscarInputs(); alert('Campo ubicación: ' + (r.u ? 'OK' : 'NO') + '\nCampo producto: ' + (r.p ? 'OK' : 'NO') + '\nFilas leídas: ' + items.length + '\nZona: ' + cfg.zona + ' (' + filtrar(items).length + ')\nPendientes: ' + pendientes().length + (items[0] ? '\nEj.: ' + items[0].cod + ' ' + items[0].ub : '')); }; barra.appendChild(b);
+    b = bt('↵'); b.title = 'Reenviar Enter en Ubicación'; b.onclick = function () { var r = buscarInputs(); uInp = r.u; if (uInp) { try { uInp.focus(); } catch (e) {} evt(uInp, 'change'); enterUbic(); focoHasta = new Date().getTime() + 6000; } }; barra.appendChild(b);
+    b = bt('?'); b.title = 'Diagnóstico'; b.onclick = function () { var r = buscarInputs(); var ae = document.activeElement; alert('Campo ubicación: ' + (r.u ? 'OK' : 'NO') + '\nCampo producto: ' + (r.p ? 'OK' : 'NO') + (r.p ? (' (bloqueado: ' + (r.p.disabled || r.p.readOnly ? 'SI' : 'no') + ')') : '') + '\nCursor en: ' + (ae ? ((ae.placeholder || ae.id || ae.name || ae.tagName)) : '-') + '\njQuery: ' + (window.jQuery ? 'SI' : 'no') + '\nFilas leídas: ' + items.length + '\nZona: ' + cfg.zona + ' (' + filtrar(items).length + ')\nPendientes: ' + pendientes().length + (items[0] ? '\nEj.: ' + items[0].cod + ' ' + items[0].ub : '')); }; barra.appendChild(b);
     b = bt('✕'); b.onclick = function () { barra.style.display = 'none'; }; barra.appendChild(b);
     info = document.createElement('div'); info.style.cssText = 'flex:1 1 100%;margin-top:3px;line-height:1.25'; barra.appendChild(info);
     document.body.appendChild(barra);
