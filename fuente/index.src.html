@@ -433,6 +433,7 @@ body.locked #section-produccion{display:none!important}
 .mp-cell .it{font-size:11.5px;line-height:1.25;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .mp-cell .it em{font-style:normal;font-family:var(--mp-mono);font-size:10.5px;color:var(--mp-muted)}
 .mp-cell .it.z{color:var(--mp-zero)}
+.mp-all .mp-cell .it{display:block;-webkit-line-clamp:unset;overflow:visible;margin-top:2px}
 .mp-cell .more{font-size:11px;color:var(--mp-upright);font-weight:600}
 .mp-cell.empty{border-top-color:var(--mp-line);opacity:.55;cursor:default}
 .mp-cell.hit{outline:3px solid var(--mp-hit);outline-offset:1px;background:var(--mp-surface)}
@@ -6614,6 +6615,10 @@ function mpRenderFilas() {
     return `<button class="mp-fila" type="button" data-f="${f}" data-h="${h}" aria-pressed="${f===mp.fila}"><b>${String(f).padStart(2,'0')}</b><i>${n} prod.</i></button>`;
   }).join('');
 }
+// En PC (pantalla ancha) cada ubicación muestra TODOS sus códigos; en el celular/Zebra se mantiene compacto (2 + "N más").
+function mpVerTodo() { try { return window.matchMedia('(min-width: 900px)').matches; } catch (e) { return false; } }
+let _mpTodoPrev = null;
+window.addEventListener('resize', function () { const v = mpVerTodo(); if (v !== _mpTodoPrev) { _mpTodoPrev = v; try { if (typeof mp !== 'undefined' && mp.sec) mpRenderGrid(); } catch (e) {} } });
 function mpRenderGrid() {
   const title = document.getElementById('mp-rack-title'), grid = document.getElementById('mp-grid');
   if (!mp.sec) { title.textContent = ''; grid.innerHTML = ''; return; }
@@ -6625,6 +6630,8 @@ function mpRenderGrid() {
   const fs = String(mp.fila).padStart(2,'0');
   title.innerHTML = `Fila ${fs}<span>vista de frente · altura 1 abajo</span>`;
   grid.style.gridTemplateColumns = `34px repeat(${D.length}, minmax(${D.length===1?'0':'112px'}, 1fr))`;
+  const verTodo = mpVerTodo();
+  grid.classList.toggle('mp-all', verTodo);
   let h = '<div></div>' + D.map(d => `<div class="mp-hd">${d}</div>`).join('');
   A.forEach(a => {
     h += `<div class="mp-alt">${parseInt(a,10)}</div>`;
@@ -6632,7 +6639,7 @@ function mpRenderGrid() {
       const k = a + '-' + d, it = (fl[k] || []).slice().sort((x,y) => String(x.cod).localeCompare(String(y.cod)));
       const full = `${mp.sec}-${fs}-${k}`;
       const cls = ['mp-cell']; if (!it.length) cls.push('empty'); if (mp.hits.has(mp.zona + '|' + full)) cls.push('hit');
-      const body = it.length ? it.slice(0,2).map(p => `<div class="it${p.stock===0?' z':''}"><em>${mpEsc(p.cod)}</em> ${mpEsc(p.desc)}</div>`).join('') + (it.length>2 ? `<div class="more">+${it.length-2} más</div>` : '') : '';
+      const body = it.length ? it.slice(0, verTodo ? it.length : 2).map(p => `<div class="it${p.stock===0?' z':''}"><em>${mpEsc(p.cod)}</em> ${mpEsc(p.desc)}</div>`).join('') + (!verTodo && it.length>2 ? `<div class="more">+${it.length-2} más</div>` : '') : '';
       h += `<button class="${cls.join(' ')}" type="button" data-k="${k}" aria-pressed="${mp.cell===k}" ${it.length?'':'disabled'}><div class="lb"><span>${d}-${a}</span><span>${it.length||''}</span></div>${body}</button>`;
     });
   });
