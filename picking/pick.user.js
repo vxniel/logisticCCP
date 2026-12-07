@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Picking asistido Dimerc CCP
 // @namespace    dimerc-ccp
-// @version      2.9
+// @version      2.1
 // @description  Usa la rotacion de la app: abre tu zona primero (PB/FV/F), luego las otras; pone la ubicacion y el producto se escanea a mano
 // @match        http://10.10.180.248/*
 // @run-at       document-end
@@ -108,7 +108,27 @@
   function pantallaCantidad(body) {
     if (!(/Digitaci[oó]n/i.test(body) && /Cantidad/i.test(body))) return 0;
     var m = body.match(/Cantidad(?!\s*(SKU|Total))\s*:?\s*\n?\s*(\d+(?:[.,]\d+)?)/i);
-    return m ? m[2] : 0;
+    if (m) return m[2];
+    // Los números están en cajas (inputs): buscar la más cercana a la etiqueta "Cantidad"
+    try {
+      var all = document.getElementsByTagName('*'), lab = null, c = [], i, el, t, r, bar = document.getElementById('pk-barra');
+      for (i = 0; i < all.length; i++) {
+        el = all[i]; if (bar && bar.contains(el)) continue;
+        if (!lab && el.children.length === 0 && /^\s*Cantidad\s*:?\s*$/i.test(el.textContent || '') && vis(el)) lab = el;
+        if (!vis(el)) continue;
+        t = (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') ? el.value : (el.children.length === 0 ? el.textContent : '');
+        t = String(t || '').replace(/\s+/g, '');
+        if (/^\d{1,5}([.,]\d+)?$/.test(t) && parseFloat(t.replace(',', '.')) > 0) c.push({ el: el, v: t });
+      }
+      if (lab && c.length) {
+        var lr = lab.getBoundingClientRect(), best = null, bd = 1e9, d;
+        for (i = 0; i < c.length; i++) { r = c[i].el.getBoundingClientRect(); d = Math.abs(r.left + r.width / 2 - (lr.left + lr.width / 2)) + Math.abs(r.top + r.height / 2 - (lr.top + lr.height / 2)); if (d < bd) { bd = d; best = c[i]; } }
+        if (best) return best.v;
+      }
+      var a = document.activeElement; if (a && a.value && /^\d{1,5}([.,]\d+)?$/.test(a.value.trim())) return a.value.trim();
+      if (c.length) return c[0].v;
+    } catch (e) {}
+    return 0;
   }
   function evt(el, tipo, kc) {
     var e;
