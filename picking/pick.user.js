@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Picking asistido Dimerc CCP
 // @namespace    dimerc-ccp
-// @version      2.7
+// @version      2.8
 // @description  Usa la rotacion de la app: abre tu zona primero (PB/FV/F), luego las otras; pone la ubicacion y el producto se escanea a mano
 // @match        http://10.10.180.248/*
 // @run-at       document-end
@@ -15,7 +15,7 @@
   var K = 'dimerc_pk_cfg';
   function cfgGet() { try { return JSON.parse(localStorage.getItem(K) || '{}'); } catch (e) { return {}; } }
   function cfgSet(c) { try { localStorage.setItem(K, JSON.stringify(c)); } catch (e) {} }
-  var cfg = cfgGet(); if (!cfg.zona) cfg.zona = '*'; if (!cfg.modo) cfg.modo = 'auto'; if (cfg.auto === undefined) cfg.auto = true; if (!cfg.orden) cfg.orden = 'lista'; if (cfg.voz === undefined) cfg.voz = true; if (cfg.tono === undefined) cfg.tono = true; if (!cfg.calle) cfg.calle = '*'; if (!cfg.estr) cfg.estr = { PB: '22-29', FV: '1-8', F: '11-14' };
+  var cfg = cfgGet(); if (!cfg.zona) cfg.zona = '*'; if (!cfg.modo) cfg.modo = 'auto'; if (cfg.auto === undefined) cfg.auto = true; if (!cfg.orden) cfg.orden = 'lista'; if (cfg.voz === undefined) cfg.voz = true; if (cfg.tono === undefined) cfg.tono = true; if (!cfg.calle) cfg.calle = '*'; if (cfg.min === undefined) cfg.min = true; if (!cfg.estr) cfg.estr = { PB: '22-29', FV: '1-8', F: '11-14' };
   var hechos = {}, idx = 0, ultCod = '', ultFill = 0, vioMsg = false, vioErr = false, aviso = '', avisoHasta = 0, items = [], uInp = null, pInp = null;
 
   function vis(el) { return !!(el && el.offsetWidth && el.offsetHeight); }
@@ -195,22 +195,23 @@
     }
     return 'Sin estaciones de ' + zs.join('/') + ' en la lista';
   }
-  var barra, info, msgEst = '';
+  var barra, info, panel, msgEst = '';
   function pintar() {
     var pend = pendientes(), tot = filtrar(items).length, sig = pend[0];
     var b = barra.getElementsByTagName('button'), i; for (i = 0; i < b.length; i++) { var z = b[i].getAttribute('data-z'); if (z) { b[i].style.background = (cfg.modo === 'man' && z === cfg.zona) ? '#16a34a' : '#374151'; } }
     barra.querySelector('[data-m]').style.background = cfg.modo === 'auto' ? '#16a34a' : '#374151';
-    barra.querySelector('[data-a]').style.background = cfg.auto ? '#16a34a' : '#b91c1c'; barra.querySelector('[data-a]').textContent = cfg.auto ? 'AUTO' : 'OFF';
+    var am = barra.querySelectorAll('[data-a]'), q; for (q = 0; q < am.length; q++) { am[q].style.background = cfg.auto ? '#16a34a' : '#b91c1c'; am[q].textContent = cfg.auto ? 'AUTO' : 'OFF'; }
+    info.style.whiteSpace = cfg.min ? 'nowrap' : 'normal'; info.style.lineHeight = cfg.min ? '28px' : '1.2';
     if (aviso && new Date().getTime() < avisoHasta) { info.innerHTML = '<b style="color:#fbbf24">' + aviso + '</b>'; return; }
     var bloq = pInp && uInp && uInp.value && (pInp.disabled || pInp.readOnly) && ultFill && (new Date().getTime() - ultFill > 1500);
     if (bloq) { info.innerHTML = '<b style="color:#fbbf24">⚠️ Producto bloqueado: el ERP no validó la ubicación. Toca ↵ para reenviar Enter.</b>'; return; }
     if (msgEst) { info.innerHTML = '<b>' + msgEst + '</b>'; return; }
-    info.innerHTML = sig ? ('<b>' + (tot - pend.length + 1) + '/' + tot + '</b> ' + sig.ub + ' · ' + sig.cod + '<br><span style="opacity:.75">' + (sig.des || '').substr(0, 38) + '</span>') : (tot ? '✔ Zona ' + cfg.zona + ' lista (' + tot + ')' : 'Sin filas para ' + cfg.zona + ' (' + items.length + ' en pantalla)');
+    info.innerHTML = sig ? ('<b>' + (tot - pend.length + 1) + '/' + tot + '</b> ' + sig.ub + ' · ' + sig.cod + (cfg.min ? ' · ' : '<br>') + '<span style="opacity:.75">' + (sig.des || '').substr(0, cfg.min ? 60 : 38) + '</span>') : (tot ? '✔ Zona ' + cfg.zona + ' lista (' + tot + ')' : 'Sin filas para ' + cfg.zona + ' (' + items.length + ' en pantalla)');
   }
   function bt(t, a, z) { var b = document.createElement('button'); b.type = 'button'; b.textContent = t; if (z) b.setAttribute('data-z', z); if (a === 'auto') b.setAttribute('data-a', '1'); b.style.cssText = 'margin:0 2px;padding:6px 8px;border:0;border-radius:6px;color:#fff;font:bold 13px Arial;background:#374151'; return b; }
   function montar() {
     barra = document.createElement('div'); barra.id = 'pk-barra';
-    barra.style.cssText = 'position:fixed;left:0;right:0;bottom:0;z-index:2147483647;background:#111827;color:#fff;font:12px Arial;padding:5px;border-top:2px solid #16a34a;display:flex;align-items:center;flex-wrap:wrap';
+    barra.style.cssText = 'position:fixed;left:0;right:0;bottom:0;z-index:2147483647;background:#111827;color:#fff;font:12px Arial;padding:0;border-top:2px solid #16a34a';
     var zs = [['PB', 'PB'], ['FV', 'FV'], ['F', 'F'], ['Todas', '*']], i, b;
     for (i = 0; i < zs.length; i++) { b = bt(zs[i][0], null, zs[i][1]); (function (z) { b.onclick = function () { cfg.zona = z; cfg.modo = 'man'; cfgSet(cfg); idx = 0; ultCod = ''; pintar(); }; })(zs[i][1]); barra.appendChild(b); }
     b = bt('AUTO', 'auto'); b.onclick = function () { cfg.auto = !cfg.auto; cfgSet(cfg); ultCod = ''; pintar(); }; barra.appendChild(b);
@@ -227,7 +228,17 @@
     b = bt('↵'); b.title = 'Reenviar Enter en Ubicación'; b.onclick = function () { var r = buscarInputs(); uInp = r.u; if (uInp) { try { uInp.focus(); } catch (e) {} evt(uInp, 'change'); enterUbic(); focoHasta = new Date().getTime() + 6000; } }; barra.appendChild(b);
     b = bt('?'); b.title = 'Diagnóstico'; b.onclick = function () { var r = buscarInputs(); var ae = document.activeElement; alert('Campo ubicación: ' + (r.u ? 'OK' : 'NO') + '\nCampo producto: ' + (r.p ? 'OK' : 'NO') + (r.p ? (' (bloqueado: ' + (r.p.disabled || r.p.readOnly ? 'SI' : 'no') + ')') : '') + '\nCursor en: ' + (ae ? ((ae.placeholder || ae.id || ae.name || ae.tagName)) : '-') + '\njQuery: ' + (window.jQuery ? 'SI' : 'no') + '\nFilas leídas: ' + items.length + '\nZona: ' + cfg.zona + ' (' + filtrar(items).length + ')\nPendientes: ' + pendientes().length + (items[0] ? '\nEj.: ' + items[0].cod + ' ' + items[0].ub : '')); }; barra.appendChild(b);
     b = bt('✕'); b.onclick = function () { barra.style.display = 'none'; }; barra.appendChild(b);
-    info = document.createElement('div'); info.style.cssText = 'flex:1 1 100%;margin-top:3px;line-height:1.25'; barra.appendChild(info);
+    // Los botones pasan a un panel plegable; la barra queda como UNA línea (info + AUTO + saltar + ▲/▼)
+    panel = document.createElement('div'); panel.style.cssText = 'display:' + (cfg.min ? 'none' : 'flex') + ';flex-wrap:wrap;align-items:center;padding:3px 3px 0';
+    while (barra.firstChild) panel.appendChild(barra.firstChild);
+    var bs = panel.getElementsByTagName('button'), q; for (q = 0; q < bs.length; q++) { bs[q].style.padding = '5px 6px'; bs[q].style.margin = '1px'; }
+    var linea = document.createElement('div'); linea.style.cssText = 'display:flex;align-items:center;height:28px;padding:0 3px;overflow:hidden';
+    var tg = bt(cfg.min ? '▲' : '▼'); tg.title = 'Mostrar / ocultar botones'; tg.style.padding = '3px 8px'; tg.onclick = function () { cfg.min = !cfg.min; cfgSet(cfg); panel.style.display = cfg.min ? 'none' : 'flex'; this.textContent = cfg.min ? '▲' : '▼'; pintar(); };
+    info = document.createElement('div'); info.style.cssText = 'flex:1 1 auto;min-width:0;margin:0 5px;line-height:28px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis';
+    var ma = bt('AUTO', 'auto'); ma.style.padding = '3px 7px'; ma.onclick = function () { cfg.auto = !cfg.auto; cfgSet(cfg); ultCod = ''; pintar(); };
+    var ms = bt('⏭'); ms.title = 'Saltar este producto'; ms.style.padding = '3px 7px'; ms.onclick = function () { var p = pendientes()[0]; if (p) { hechos[p.cod + p.ub] = 1; ultCod = ''; var s2 = pendientes()[0]; if (s2 && cfg.auto) llenar(s2); pintar(); } };
+    linea.appendChild(tg); linea.appendChild(info); linea.appendChild(ma); linea.appendChild(ms);
+    barra.appendChild(panel); barra.appendChild(linea);
     document.body.appendChild(barra);
   }
   function sinMemoria() {
