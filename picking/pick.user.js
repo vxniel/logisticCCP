@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Picking asistido Dimerc CCP
 // @namespace    dimerc-ccp
-// @version      2.1
+// @version      3.1
 // @description  Usa la rotacion de la app: abre tu zona primero (PB/FV/F), luego las otras; pone la ubicacion y el producto se escanea a mano
 // @match        http://10.10.180.248/*
 // @run-at       document-end
@@ -287,7 +287,7 @@
     if (err && !vioErr) { vioErr = true; var pe = pendientes()[0]; if (pe && ultCod === pe.cod + pe.ub) { hechos[pe.cod + pe.ub] = 1; ultCod = ''; aviso = '⚠️ ' + pe.ub + ' rechazada por el ERP (bulto): saltada'; avisoHasta = new Date().getTime() + 12000; } }
     if (!err) vioErr = false;
     var dlg = (/OK!|PIQUEADO|swal2?-/i.test(body) && (document.querySelector('.swal2-container,.sweet-alert,.swal-overlay,.modal.in,.modal.show') !== null)) || err;
-    var cq = pantallaCantidad(body); if (cq && !enCant) { enCant = true; pitar('cant'); hablar('Cantidad ' + String(cq).replace(',', ' coma ')); } if (!cq) enCant = false;
+    var cq = pantallaCantidad(body); if (cq && !enCant) { enCant = true; hablar('Cantidad ' + String(cq).replace(',', ' coma ')); } if (!cq) enCant = false;
     var sig = pendientes()[0];
     // Mismo lugar, otro producto: si el ERP dejó la ubicación escrita, no se reescribe; solo se deja el cursor en Producto y se registra el producto actual
     if (cfg.auto && !sel && uInp && pInp && sig && !dlg && uInp.value && uInp.value.replace(/\s+/g, '').toUpperCase() === sig.ub.toUpperCase() && ultCod !== sig.cod + sig.ub) { ultCod = sig.cod + sig.ub; ultUb = sig.ub; if (!pInp.value) focoHasta = new Date().getTime() + 4000; }
