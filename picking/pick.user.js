@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Picking asistido Dimerc CCP
 // @namespace    dimerc-ccp
-// @version      3.1
+// @version      3.2
 // @description  Usa la rotacion de la app: abre tu zona primero (PB/FV/F), luego las otras; pone la ubicacion y el producto se escanea a mano
 // @match        http://10.10.180.248/*
 // @run-at       document-end
@@ -34,13 +34,13 @@
   function leerFilas() {
     var rows = document.getElementsByTagName('tr'), out = [], seen = {}, i, j;
     for (i = 0; i < rows.length; i++) {
-      var tds = rows[i].children, ub = '', cod = '', des = '';
+      var tds = rows[i].children, ub = '', cod = '', des = '', cods = [];
       if (!tds || tds.length < 2 || rows[i].getElementsByTagName('table').length) continue;
       for (j = 0; j < tds.length; j++) {
-        var s = txt(tds[j]), sc = s.replace(/\s+/g, '');
+        var s = txt(tds[j]), sc = s.replace(/\s+/g, ''); if (/^[A-Za-z]?[0-9]{4,14}$/.test(sc)) cods.push(sc);
         if (!ub && RE_UBI.test(sc)) ub = sc; else if (!cod && /^[A-Za-z]?[0-9]{5,8}$/.test(sc)) cod = sc; else if (s.length > 6 && !des) des = s;
       }
-      if (ub && cod && !seen[cod + ub]) { seen[cod + ub] = 1; out.push({ cod: cod, ub: ub, des: des }); }
+      if (ub && cod && !seen[cod + ub]) { seen[cod + ub] = 1; out.push({ cod: cod, ub: ub, des: des, cods: cods }); }
     }
     return out;
   }
@@ -103,6 +103,21 @@
     t += '\nAudio (pitidos): ' + ((window.AudioContext || window.webkitAudioContext) ? 'SI' : 'NO');
     t += '\n\nSi hay voz en español, sonará "prueba de voz".'; alert(t); pitar('ubi'); hablar('prueba de voz');
   }
+  // ---- Catálogo (código interno / de proveedor / barras -> descripción), desde la app ----
+  var CAT = null, tIni = new Date().getTime();
+  (function () {
+    try {
+      var x = new XMLHttpRequest(); x.open('GET', 'https://vxniel.github.io/logisticCCP/picking/catalogo.json?' + Math.floor(new Date().getTime() / 3600000));
+      x.onload = function () { try { if (x.status === 200) CAT = JSON.parse(x.responseText); } catch (e) {} }; x.send();
+    } catch (e) {}
+  })();
+  function descDe(it) {
+    if (!it) return '';
+    var l = [it.cod].concat(it.cods || []), i, c, r;
+    if (CAT) { for (i = 0; i < l.length; i++) { c = String(l[i]); r = CAT.d[c] || (CAT.b[c] && CAT.d[CAT.b[c]]); if (r) return r; } }
+    var d = String(it.des || '').trim();
+    return (d && !/^[A-Za-z]?[0-9]{4,14}$/.test(d.replace(/\s+/g, ''))) ? d : '';
+  }
   function limpiaDes(d) { return String(d || '').replace(/[_*#\/]+/g, ' ').replace(/(\d),(\d)/g, '$1 coma $2').replace(/\s+/g, ' ').trim(); }
   var enCant = false;
   function pantallaCantidad(body) {
@@ -146,10 +161,10 @@
     try { var $ = window.jQuery; if ($) { $(uInp).trigger($.Event('keydown', { which: 13, keyCode: 13 })).trigger($.Event('keypress', { which: 13, keyCode: 13 })).trigger($.Event('keyup', { which: 13, keyCode: 13 })); } } catch (x) {}
   }
   function llenar(it) {
-    if (!uInp) return; uInp.focus(); uInp.value = it.ub;
+    if (!uInp) return; if (!CAT && new Date().getTime() - tIni < 3000) return;   // esperar el catálogo para decir la descripción uInp.focus(); uInp.value = it.ub;
     evt(uInp, 'input'); evt(uInp, 'change'); enterUbic();
     ultCod = it.cod + it.ub; ultUb = it.ub; ultFill = new Date().getTime();
-    hablar(limpiaDes(it.des));
+    hablar(limpiaDes(descDe(it)) || ('producto ' + String(it.cod).replace(/(\d)/g, '$1 ')));
     focoHasta = new Date().getTime() + 6000; var ms = [150, 400, 800, 1400], k;
     for (k = 0; k < ms.length; k++) setTimeout(irAProducto, ms[k]);
   }
@@ -227,7 +242,7 @@
     var bloq = pInp && uInp && uInp.value && (pInp.disabled || pInp.readOnly) && ultFill && (new Date().getTime() - ultFill > 1500);
     if (bloq) { info.innerHTML = '<b style="color:#fbbf24">⚠️ Producto bloqueado: el ERP no validó la ubicación. Toca ↵ para reenviar Enter.</b>'; return; }
     if (msgEst) { info.innerHTML = '<b>' + msgEst + '</b>'; return; }
-    info.innerHTML = sig ? ('<b>' + (tot - pend.length + 1) + '/' + tot + '</b> ' + sig.ub + ' · ' + sig.cod + (cfg.min ? ' · ' : '<br>') + '<span style="opacity:.75">' + (sig.des || '').substr(0, cfg.min ? 60 : 38) + '</span>') : (tot ? '✔ Zona ' + cfg.zona + ' lista (' + tot + ')' : 'Sin filas para ' + cfg.zona + ' (' + items.length + ' en pantalla)');
+    info.innerHTML = sig ? ('<b>' + (tot - pend.length + 1) + '/' + tot + '</b> ' + sig.ub + ' · ' + sig.cod + (cfg.min ? ' · ' : '<br>') + '<span style="opacity:.75">' + (descDe(sig) || '').substr(0, cfg.min ? 60 : 38) + '</span>') : (tot ? '✔ Zona ' + cfg.zona + ' lista (' + tot + ')' : 'Sin filas para ' + cfg.zona + ' (' + items.length + ' en pantalla)');
   }
   function bt(t, a, z) { var b = document.createElement('button'); b.type = 'button'; b.textContent = t; if (z) b.setAttribute('data-z', z); if (a === 'auto') b.setAttribute('data-a', '1'); b.style.cssText = 'margin:0 2px;padding:6px 8px;border:0;border-radius:6px;color:#fff;font:bold 13px Arial;background:#374151'; return b; }
   function montar() {
