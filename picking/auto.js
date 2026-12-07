@@ -6,7 +6,7 @@
   var K = 'dimerc_pk_cfg';
   function cfgGet() { try { return JSON.parse(localStorage.getItem(K) || '{}'); } catch (e) { return {}; } }
   function cfgSet(c) { try { localStorage.setItem(K, JSON.stringify(c)); } catch (e) {} }
-  var cfg = cfgGet(); if (!cfg.zona) cfg.zona = '*'; if (!cfg.modo) cfg.modo = 'auto'; if (cfg.auto === undefined) cfg.auto = true; if (!cfg.orden) cfg.orden = 'lista'; if (cfg.voz === undefined) cfg.voz = true; if (cfg.tono === undefined) cfg.tono = true; if (!cfg.estr) cfg.estr = { PB: '22-29', FV: '1-8', F: '11-14' };
+  var cfg = cfgGet(); if (!cfg.zona) cfg.zona = '*'; if (!cfg.modo) cfg.modo = 'auto'; if (cfg.auto === undefined) cfg.auto = true; if (!cfg.orden) cfg.orden = 'lista'; if (cfg.voz === undefined) cfg.voz = true; if (cfg.tono === undefined) cfg.tono = true; if (!cfg.calle) cfg.calle = '*'; if (!cfg.estr) cfg.estr = { PB: '22-29', FV: '1-8', F: '11-14' };
   var hechos = {}, idx = 0, ultCod = '', ultFill = 0, vioMsg = false, vioErr = false, aviso = '', avisoHasta = 0, items = [], uInp = null, pInp = null;
 
   function vis(el) { return !!(el && el.offsetWidth && el.offsetHeight); }
@@ -34,9 +34,23 @@
     }
     return out;
   }
+  function calleDeUb(ub) { var p = String(ub || '').split('-'); return parseInt(p[1], 10); }
+  // Estaciones de una calle (según el patrón del Excel base): PB/FV = bloques de 4 [c1 lado1, c1 lado2 (cajones), c2 lado1, c2 lado2]; F = alterna calle 1 / 2.
+  // Orden: primero las de lado 01 (ascendente) y después las de cajones/lado 02 (ascendente).
+  function estacionesCalle(z, calle) {
+    var spec = cfg.estr[z] || '', nums = [], p = spec.split(','), i, m, a, b, n, per = (z === 'F') ? 2 : 4, l1 = [], l2 = [], k;
+    for (i = 0; i < p.length; i++) { m = /^\s*(\d+)\s*(?:-\s*(\d+))?\s*$/.exec(p[i]); if (!m) continue; a = parseInt(m[1], 10); b = m[2] ? parseInt(m[2], 10) : a; for (n = a; n <= b; n++) nums.push(n); }
+    nums.sort(function (x, y) { return x - y; }); if (!nums.length) return [];
+    for (i = 0; i < nums.length; i++) {
+      k = (nums[i] - nums[0]) % per;
+      if (per === 2) { if (k + 1 === calle) l1.push(nums[i]); }
+      else if (Math.floor(k / 2) + 1 === calle) { if (k % 2 === 0) l1.push(nums[i]); else l2.push(nums[i]); }
+    }
+    return l1.concat(l2);
+  }
   function filtrar(l) {
     var z = cfg.modo === 'auto' ? '*' : cfg.zona, r = [], i;
-    for (i = 0; i < l.length; i++) { if (z === '*' || l[i].ub.toUpperCase().indexOf(z + '-') === 0) r.push(l[i]); }
+    for (i = 0; i < l.length; i++) { if ((z === '*' || l[i].ub.toUpperCase().indexOf(z + '-') === 0) && (cfg.calle === '*' || calleDeUb(l[i].ub) === parseInt(cfg.calle, 10))) r.push(l[i]); }
     if (cfg.orden === 'ubic') r.sort(function (a, b) { return a.ub < b.ub ? -1 : (a.ub > b.ub ? 1 : 0); });
     return r;
   }
@@ -152,6 +166,7 @@
     for (i = 0; i < rows.length; i++) { c = rows[i].children; if (c && c.length >= 2 && vis(rows[i]) && /^[0-9]{1,3}$/.test(txt(c[0])) && /^[0-9]+$/.test(txt(c[1])) && !rows[i].getElementsByTagName('table').length && enRango(txt(c[0]), spec)) return rows[i]; }
     return null;
   }
+  function filaEstacionN(n) { return filaEstacion(String(n)); }
   function enSeleccionEstacion() { var b = document.body.innerText || ''; return /seleccione la estaci/i.test(b); }
   function autoEstacion() {
     if (!enSeleccionEstacion()) { estVisto = false; return ''; }
@@ -161,11 +176,12 @@
       zs = ordenZonas();
     } else { if (cfg.zona === '*') return ''; zs = [cfg.zona]; }
     for (k = 0; k < zs.length; k++) {
-      z = zs[k]; spec = cfg.estr[z]; if (!spec) continue; r = filaEstacion(spec);
+      z = zs[k]; spec = cfg.estr[z]; if (!spec) continue;
+      if (cfg.calle !== '*') { var le = estacionesCalle(z, parseInt(cfg.calle, 10)), q; r = null; for (q = 0; q < le.length && !r; q++) r = filaEstacionN(le[q]); } else r = filaEstacion(spec);
       if (r) {
         n = txt(r.children[0]);
         if (cfg.auto && !(estVisto && estZona === z)) { estVisto = true; estZona = z; try { r.children[0].click(); } catch (e) {} }
-        return 'Abriendo estación ' + n + ' (' + z + (cfg.modo === 'auto' && z === miZona() ? ' · tu zona' : '') + ')';
+        return 'Abriendo estación ' + n + ' (' + z + (cfg.modo === 'auto' && z === miZona() ? ' · tu zona' : '') + (cfg.calle !== '*' ? ' · calle ' + cfg.calle : '') + ')';
       }
     }
     return 'Sin estaciones de ' + zs.join('/') + ' en la lista';
@@ -189,6 +205,7 @@
     var zs = [['PB', 'PB'], ['FV', 'FV'], ['F', 'F'], ['Todas', '*']], i, b;
     for (i = 0; i < zs.length; i++) { b = bt(zs[i][0], null, zs[i][1]); (function (z) { b.onclick = function () { cfg.zona = z; cfg.modo = 'man'; cfgSet(cfg); idx = 0; ultCod = ''; pintar(); }; })(zs[i][1]); barra.appendChild(b); }
     b = bt('AUTO', 'auto'); b.onclick = function () { cfg.auto = !cfg.auto; cfgSet(cfg); ultCod = ''; pintar(); }; barra.appendChild(b);
+    b = bt(cfg.calle === '*' ? 'C·' : 'C' + cfg.calle); b.title = 'Calle: todas / 1 / 2'; b.onclick = function () { cfg.calle = cfg.calle === '*' ? '1' : (cfg.calle === '1' ? '2' : '*'); cfgSet(cfg); this.textContent = cfg.calle === '*' ? 'C·' : 'C' + cfg.calle; estVisto = false; ultCod = ''; pintar(); }; barra.appendChild(b);
     b = bt('⏭'); b.title = 'Saltar este producto'; b.onclick = function () { var p = pendientes()[0]; if (p) { hechos[p.cod + p.ub] = 1; ultCod = ''; var s = pendientes()[0]; if (s && cfg.auto) llenar(s); pintar(); } }; barra.appendChild(b);
     b = bt('↺'); b.title = 'Reiniciar lista'; b.onclick = function () { hechos = {}; ultCod = ''; pintar(); }; barra.appendChild(b);
     b = bt('↕'); b.title = 'Orden: lista / ubicación'; b.onclick = function () { cfg.orden = cfg.orden === 'lista' ? 'ubic' : 'lista'; cfgSet(cfg); ultCod = ''; alert('Orden: ' + (cfg.orden === 'lista' ? 'como sale en la lista (arriba→abajo)' : 'por ubicación (A→Z)')); pintar(); }; barra.appendChild(b);
