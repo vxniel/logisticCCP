@@ -7,7 +7,7 @@
   function cfgGet() { try { return JSON.parse(localStorage.getItem(K) || '{}'); } catch (e) { return {}; } }
   function cfgSet(c) { try { localStorage.setItem(K, JSON.stringify(c)); } catch (e) {} }
   var cfg = cfgGet(); if (!cfg.zona) cfg.zona = '*'; if (!cfg.modo) cfg.modo = 'auto'; if (cfg.auto === undefined) cfg.auto = true; if (!cfg.orden) cfg.orden = 'lista'; if (cfg.voz === undefined) cfg.voz = true; if (cfg.tono === undefined) cfg.tono = true; if (!cfg.calle) cfg.calle = '*'; if (cfg.min === undefined) cfg.min = true; if (!cfg.estr) cfg.estr = { PB: '22-29', FV: '1-8', F: '11-14' };
-  var hechos = {}, idx = 0, ultCod = '', ultUb = '', ultFill = 0, vioMsg = false, vioErr = false, aviso = '', avisoHasta = 0, items = [], uInp = null, pInp = null;
+  var recov = {}, hechos = {}, idx = 0, ultCod = '', ultUb = '', ultFill = 0, vioMsg = false, vioErr = false, aviso = '', avisoHasta = 0, items = [], uInp = null, pInp = null;
 
   function vis(el) { return !!(el && el.offsetWidth && el.offsetHeight); }
   function txt(el) { return (el.textContent || '').replace(/\s+/g, ' ').replace(/^\s+|\s+$/g, ''); }
@@ -109,6 +109,7 @@
     var d = String(it.des || '').trim();
     return (d && !/^[A-Za-z]?[0-9]{4,14}$/.test(d.replace(/\s+/g, ''))) ? d : '';
   }
+  function ubVoz(u) { var p = String(u || '').split('-'), i; for (i = 0; i < p.length; i++) { if (/^[A-Za-z]{1,3}$/.test(p[i])) p[i] = p[i].toUpperCase().split('').join(' '); } return p.join(', '); }
   function limpiaDes(d) { return String(d || '').replace(/[_*#\/]+/g, ' ').replace(/(\d),(\d)/g, '$1 coma $2').replace(/\s+/g, ' ').trim(); }
   var enCant = false;
   function pantallaCantidad(body) {
@@ -155,7 +156,7 @@
     if (!uInp) return; if (!CAT && new Date().getTime() - tIni < 3000) return;   // esperar el catálogo para decir la descripción uInp.focus(); uInp.value = it.ub;
     evt(uInp, 'input'); evt(uInp, 'change'); enterUbic();
     ultCod = it.cod + it.ub; ultUb = it.ub; ultFill = new Date().getTime();
-    hablar(limpiaDes(descDe(it)) || ('producto ' + String(it.cod).replace(/(\d)/g, '$1 ')));
+    hablar('Ubicación ' + ubVoz(it.ub) + '. ' + (limpiaDes(descDe(it)) || ('producto ' + String(it.cod).replace(/(\d)/g, '$1 '))));   // orden: ubicación → producto (→ cantidad en su pantalla)
     focoHasta = new Date().getTime() + 6000; var ms = [150, 400, 800, 1400], k;
     for (k = 0; k < ms.length; k++) setTimeout(irAProducto, ms[k]);
   }
@@ -294,6 +295,11 @@
     if (!err) vioErr = false;
     var dlg = (/OK!|PIQUEADO|swal2?-/i.test(body) && (document.querySelector('.swal2-container,.sweet-alert,.swal-overlay,.modal.in,.modal.show') !== null)) || err;
     var cq = pantallaCantidad(body); if (cq && !enCant) { enCant = true; hablar('Cantidad ' + String(cq).replace(',', ' coma ')); } if (!cq) enCant = false;
+    // Recuperación: si el script dio todo por hecho pero el ERP aún muestra filas con la ubicación vacía, reintentar (1 vez por fila)
+    if (cfg.auto && !sel && !pendientes().length && f.length && uInp && !uInp.value && !dlg && !msg && !err && new Date().getTime() - ultFill > 5000) {
+      var rk, rc = 0; for (rk = 0; rk < f.length; rk++) { var kk = f[rk].cod + f[rk].ub; if (hechos[kk] && !recov[kk]) { recov[kk] = 1; delete hechos[kk]; rc++; } }
+      if (rc) ultCod = '';
+    }
     var sig = pendientes()[0];
     // Mismo lugar, otro producto: si el ERP dejó la ubicación escrita, no se reescribe; solo se deja el cursor en Producto y se registra el producto actual
     if (cfg.auto && !sel && uInp && pInp && sig && !dlg && uInp.value && uInp.value.replace(/\s+/g, '').toUpperCase() === sig.ub.toUpperCase() && ultCod !== sig.cod + sig.ub) { ultCod = sig.cod + sig.ub; ultUb = sig.ub; if (!pInp.value) focoHasta = new Date().getTime() + 4000; }
