@@ -7,7 +7,7 @@
   function cfgGet() { try { return JSON.parse(localStorage.getItem(K) || '{}'); } catch (e) { return {}; } }
   function cfgSet(c) { try { localStorage.setItem(K, JSON.stringify(c)); } catch (e) {} }
   var cfg = cfgGet(); if (!cfg.zona) cfg.zona = '*'; if (!cfg.modo) cfg.modo = 'auto'; if (cfg.auto === undefined) cfg.auto = true; if (!cfg.orden) cfg.orden = 'lista'; if (cfg.voz === undefined) cfg.voz = true; if (cfg.tono === undefined) cfg.tono = true; if (!cfg.estr) cfg.estr = { PB: '22-29', FV: '1-8', F: '11-14' };
-  var hechos = {}, idx = 0, ultCod = '', ultFill = 0, vioMsg = false, items = [], uInp = null, pInp = null;
+  var hechos = {}, idx = 0, ultCod = '', ultFill = 0, vioMsg = false, vioErr = false, aviso = '', avisoHasta = 0, items = [], uInp = null, pInp = null;
 
   function vis(el) { return !!(el && el.offsetWidth && el.offsetHeight); }
   function txt(el) { return (el.textContent || '').replace(/\s+/g, ' ').replace(/^\s+|\s+$/g, ''); }
@@ -176,6 +176,7 @@
     var b = barra.getElementsByTagName('button'), i; for (i = 0; i < b.length; i++) { var z = b[i].getAttribute('data-z'); if (z) { b[i].style.background = (cfg.modo === 'man' && z === cfg.zona) ? '#16a34a' : '#374151'; } }
     barra.querySelector('[data-m]').style.background = cfg.modo === 'auto' ? '#16a34a' : '#374151';
     barra.querySelector('[data-a]').style.background = cfg.auto ? '#16a34a' : '#b91c1c'; barra.querySelector('[data-a]').textContent = cfg.auto ? 'AUTO' : 'OFF';
+    if (aviso && new Date().getTime() < avisoHasta) { info.innerHTML = '<b style="color:#fbbf24">' + aviso + '</b>'; return; }
     var bloq = pInp && uInp && uInp.value && (pInp.disabled || pInp.readOnly) && ultFill && (new Date().getTime() - ultFill > 1500);
     if (bloq) { info.innerHTML = '<b style="color:#fbbf24">⚠️ Producto bloqueado: el ERP no validó la ubicación. Toca ↵ para reenviar Enter.</b>'; return; }
     if (msgEst) { info.innerHTML = '<b>' + msgEst + '</b>'; return; }
@@ -218,7 +219,11 @@
     var body = (document.body.innerText || ''), msg = /PIQUEADO\.\./i.test(body) && !/BULTO PIQUEADO/i.test(body);
     if (msg && !vioMsg) { vioMsg = true; var p0 = pendientes()[0]; if (p0 && ultCod === p0.cod + p0.ub) { hechos[p0.cod + p0.ub] = 1; ultCod = ''; } }
     if (!msg) vioMsg = false;
-    var dlg = /OK!|PIQUEADO|swal2?-/i.test(body) && (document.querySelector('.swal2-container,.sweet-alert,.swal-overlay,.modal.in,.modal.show') !== null);
+    // Error del ERP "Ubicación no corresponde al bulto": saltar esa ubicación (no volver a escribirla en bucle)
+    var err = /no\s+corresponde|Oops/i.test(body);
+    if (err && !vioErr) { vioErr = true; var pe = pendientes()[0]; if (pe && ultCod === pe.cod + pe.ub) { hechos[pe.cod + pe.ub] = 1; ultCod = ''; aviso = '⚠️ ' + pe.ub + ' rechazada por el ERP (bulto): saltada'; avisoHasta = new Date().getTime() + 12000; } }
+    if (!err) vioErr = false;
+    var dlg = (/OK!|PIQUEADO|swal2?-/i.test(body) && (document.querySelector('.swal2-container,.sweet-alert,.swal-overlay,.modal.in,.modal.show') !== null)) || err;
     var cq = pantallaCantidad(body); if (cq && !enCant) { enCant = true; pitar('cant'); hablar('Cantidad ' + String(cq).replace(',', ' coma ')); } if (!cq) enCant = false;
     var sig = pendientes()[0];
     if (cfg.auto && !sel && uInp && sig && !dlg && !uInp.value && (ultCod !== sig.cod + sig.ub || new Date().getTime() - ultFill > 6000)) llenar(sig);
