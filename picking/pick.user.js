@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Picking asistido Dimerc CCP
 // @namespace    dimerc-ccp
-// @version      3.4
+// @version      3.5
 // @description  Usa la rotacion de la app: abre tu zona primero (PB/FV/F), luego las otras; pone la ubicacion y el producto se escanea a mano
 // @match        http://10.10.180.248/*
 // @run-at       document-end
@@ -163,10 +163,10 @@
     try { var $ = window.jQuery; if ($) { $(uInp).trigger($.Event('keydown', { which: 13, keyCode: 13 })).trigger($.Event('keypress', { which: 13, keyCode: 13 })).trigger($.Event('keyup', { which: 13, keyCode: 13 })); } } catch (x) {}
   }
   function llenar(it) {
-    if (!uInp) return; if (!CAT && new Date().getTime() - tIni < 3000) return;   // esperar el catálogo para decir la descripción uInp.focus(); uInp.value = it.ub;
+    if (!uInp) return; uInp.focus(); uInp.value = it.ub;
     evt(uInp, 'input'); evt(uInp, 'change'); enterUbic();
     ultCod = it.cod + it.ub; ultUb = it.ub; ultFill = new Date().getTime();
-    hablar((esCajon(it.ub) ? 'Cajón. ' : '') + 'Ubicación ' + ubVoz(it.ub) + '. ' + (limpiaDes(descDe(it)) || ('producto ' + String(it.cod).replace(/(\d)/g, '$1 '))));   // orden: ubicación → producto (→ cantidad en su pantalla)
+    hablar(limpiaDes(descDe(it)) || ('producto ' + String(it.cod).replace(/(\d)/g, '$1 ')));   // voz: descripción → (cantidad en su pantalla)
     focoHasta = new Date().getTime() + 6000; var ms = [150, 400, 800, 1400], k;
     for (k = 0; k < ms.length; k++) setTimeout(irAProducto, ms[k]);
   }
@@ -286,7 +286,8 @@
     for (i = 0; i < ins.length; i++) { if (ins[i].getAttribute('list')) ins[i].removeAttribute('list'); }
     for (i = 0; i < ins.length; i++) { if (ins[i].type !== 'password' && ins[i].getAttribute('autocomplete') !== 'off') { ins[i].setAttribute('autocomplete', 'off'); ins[i].setAttribute('autocorrect', 'off'); ins[i].setAttribute('autocapitalize', 'off'); ins[i].setAttribute('spellcheck', 'false'); } }
   }
-  function tick() {
+  function tick() { try { tick0(); } catch (e) { aviso = '⚠️ error: ' + (e && e.message ? e.message : e); avisoHasta = new Date().getTime() + 15000; try { pintar(); } catch (x) {} } }
+  function tick0() {
     sinMemoria();
     var sel = enSeleccionEstacion(); if (sel && !selPrev) { items = []; hechos = {}; ultCod = ''; } selPrev = sel;
     msgEst = autoEstacion();
