@@ -102,14 +102,36 @@
       x.onload = function () { try { if (x.status === 200) CAT = JSON.parse(x.responseText); } catch (e) {} }; x.send();
     } catch (e) {}
   })();
+  // Descripción que el ERP muestra en pantalla junto a la ubicación (fila roja / tabla), aunque no sea una <tr> normal
+  function domFila(ub) {
+    var all = document.getElementsByTagName('*'), bar = document.getElementById('pk-barra'), nu = String(ub).replace(/\s+/g, '').toUpperCase(), i, el, r = null;
+    for (i = 0; i < all.length && !r; i++) {
+      el = all[i]; if (el.children.length || el.tagName === 'INPUT' || el.tagName === 'SCRIPT' || el.tagName === 'STYLE' || (bar && bar.contains(el))) continue;
+      if (String(el.textContent || '').replace(/\s+/g, '').toUpperCase() !== nu) continue;
+      var a = el, k, lv, j, t, des = '', cs = [];
+      for (k = 0; k < 5 && a.parentElement && !r; k++) {
+        a = a.parentElement; if ((a.textContent || '').length > 400) break;
+        lv = a.getElementsByTagName('*'); des = ''; cs = [];
+        for (j = 0; j < lv.length; j++) {
+          if (lv[j].children.length) continue; t = String(lv[j].textContent || '').replace(/\s+/g, ' ').trim();
+          if (/^[A-Za-z]?[0-9]{4,14}$/.test(t.replace(/\s/g, ''))) cs.push(t.replace(/\s/g, ''));
+          else if (t.length > 6 && /[A-Za-zÁÉÍÓÚÑ]{3,}/.test(t) && t.toUpperCase().replace(/\s/g, '') !== nu && !/^(C[oó]digo|Ubicaci[oó]n|Descripci[oó]n)$/i.test(t) && t.length > des.length) des = t;
+        }
+        if (des) r = { des: des, cods: cs };
+      }
+    }
+    return r;
+  }
   function descDe(it) {
     if (!it) return '';
-    var l = [it.cod].concat(it.cods || []), i, c, r;
-    if (CAT) { for (i = 0; i < l.length; i++) { c = String(l[i]); r = CAT.d[c] || (CAT.b[c] && CAT.d[CAT.b[c]]); if (r) return r; } }
-    var d = String(it.des || '').trim();
-    return (d && !/^[A-Za-z]?[0-9]{4,14}$/.test(d.replace(/\s+/g, ''))) ? d : '';
+    var d = String(it.des || '').trim(); if (d && !/^[A-Za-z]?[0-9]{4,14}$/.test(d.replace(/\s+/g, ''))) return d;   // 1) lo que dice la pantalla
+    var f = null, l = [it.cod].concat(it.cods || []), i, c, r;
+    try { f = domFila(it.ub); } catch (e) {}
+    if (f && f.des) return f.des;
+    if (f) l = l.concat(f.cods);
+    if (CAT) { for (i = 0; i < l.length; i++) { c = String(l[i]); r = CAT.d[c] || (CAT.b[c] && CAT.d[CAT.b[c]]); if (r) return r; } }   // 2) catálogo de la app
+    return '';
   }
-  function esCajon(u) { var p = String(u || '').toUpperCase().split('-'); return (p[0] === 'FV' || p[0] === 'PB') && (p[1] === '01' || p[1] === '02') && p[2] === '02'; }   // FV/PB 01-02 y 02-02 = cajón
   function ubVoz(u) { var p = String(u || '').split('-'), i; for (i = 0; i < p.length; i++) { if (/^[A-Za-z]{1,3}$/.test(p[i])) p[i] = p[i].toUpperCase().split('').join(' '); } return p.join(', '); }
   function limpiaDes(d) { return String(d || '').replace(/[_*#\/]+/g, ' ').replace(/(\d),(\d)/g, '$1 coma $2').replace(/\s+/g, ' ').trim(); }
   var enCant = false;
