@@ -7,7 +7,7 @@
   function cfgGet() { try { return JSON.parse(localStorage.getItem(K) || '{}'); } catch (e) { return {}; } }
   function cfgSet(c) { try { localStorage.setItem(K, JSON.stringify(c)); } catch (e) {} }
   var cfg = cfgGet(); if (!cfg.zona) cfg.zona = '*'; if (!cfg.modo) cfg.modo = 'auto'; if (cfg.auto === undefined) cfg.auto = true; if (!cfg.orden) cfg.orden = 'lista'; if (cfg.voz === undefined) cfg.voz = true; if (cfg.tono === undefined) cfg.tono = true; if (!cfg.calle) cfg.calle = '*'; if (cfg.min === undefined) cfg.min = true; if (!cfg.estr) cfg.estr = { PB: '22-29', FV: '1-8', F: '11-14' };
-  var hechos = {}, idx = 0, ultCod = '', ultFill = 0, vioMsg = false, vioErr = false, aviso = '', avisoHasta = 0, items = [], uInp = null, pInp = null;
+  var hechos = {}, idx = 0, ultCod = '', ultUb = '', ultFill = 0, vioMsg = false, vioErr = false, aviso = '', avisoHasta = 0, items = [], uInp = null, pInp = null;
 
   function vis(el) { return !!(el && el.offsetWidth && el.offsetHeight); }
   function txt(el) { return (el.textContent || '').replace(/\s+/g, ' ').replace(/^\s+|\s+$/g, ''); }
@@ -21,6 +21,7 @@
     return { u: u, p: p };
   }
   var RE_UBI = /^[A-Za-z]{1,3}(-[0-9A-Za-z]{1,3}){3,8}$/;
+  function nU(x) { return String(x || '').replace(/\s+/g, '').toUpperCase(); }   // ubicación normalizada
   function leerFilas() {
     var rows = document.getElementsByTagName('tr'), out = [], seen = {}, i, j;
     for (i = 0; i < rows.length; i++) {
@@ -118,7 +119,7 @@
   function llenar(it) {
     if (!uInp) return; uInp.focus(); uInp.value = it.ub;
     evt(uInp, 'input'); evt(uInp, 'change'); enterUbic();
-    ultCod = it.cod + it.ub; ultFill = new Date().getTime();
+    ultCod = it.cod + it.ub; ultUb = it.ub; ultFill = new Date().getTime();
     hablar(limpiaDes(it.des));
     focoHasta = new Date().getTime() + 6000; var ms = [150, 400, 800, 1400], k;
     for (k = 0; k < ms.length; k++) setTimeout(irAProducto, ms[k]);
@@ -245,7 +246,12 @@
     msgEst = autoEstacion();
     var r = buscarInputs(); uInp = r.u; pInp = r.p; var f = sel ? [] : leerFilas(); if (f.length) items = f;
     var body = (document.body.innerText || ''), msg = /PIQUEADO\.\./i.test(body) && !/BULTO PIQUEADO/i.test(body);
-    if (msg && !vioMsg) { vioMsg = true; var p0 = pendientes()[0]; if (p0 && ultCod === p0.cod + p0.ub) { hechos[p0.cod + p0.ub] = 1; ultCod = ''; } }
+    if (msg && !vioMsg) {
+      vioMsg = true; var p0 = pendientes()[0], pm = null, LP = pendientes(), qq;
+      if (p0 && ultCod === p0.cod + p0.ub) pm = p0;
+      else if (ultUb) { for (qq = 0; qq < LP.length; qq++) { if (LP[qq].ub.toUpperCase() === ultUb.toUpperCase()) { pm = LP[qq]; break; } } }   // misma ubicación, otro producto
+      if (pm) { hechos[pm.cod + pm.ub] = 1; ultCod = ''; }
+    }
     if (!msg) vioMsg = false;
     // Error del ERP "Ubicación no corresponde al bulto": saltar esa ubicación (no volver a escribirla en bucle)
     var err = /no\s+corresponde|Oops/i.test(body);
@@ -254,7 +260,9 @@
     var dlg = (/OK!|PIQUEADO|swal2?-/i.test(body) && (document.querySelector('.swal2-container,.sweet-alert,.swal-overlay,.modal.in,.modal.show') !== null)) || err;
     var cq = pantallaCantidad(body); if (cq && !enCant) { enCant = true; pitar('cant'); hablar('Cantidad ' + String(cq).replace(',', ' coma ')); } if (!cq) enCant = false;
     var sig = pendientes()[0];
-    if (cfg.auto && !sel && uInp && sig && !dlg && !uInp.value && (ultCod !== sig.cod + sig.ub || new Date().getTime() - ultFill > 6000)) llenar(sig);
+    // Mismo lugar, otro producto: si el ERP dejó la ubicación escrita, no se reescribe; solo se deja el cursor en Producto y se registra el producto actual
+    if (cfg.auto && !sel && uInp && pInp && sig && !dlg && uInp.value && uInp.value.replace(/\s+/g, '').toUpperCase() === sig.ub.toUpperCase() && ultCod !== sig.cod + sig.ub) { ultCod = sig.cod + sig.ub; ultUb = sig.ub; if (!pInp.value) focoHasta = new Date().getTime() + 4000; }
+    if (cfg.auto && !sel && uInp && sig && !dlg && (!uInp.value || (ultUb && nU(uInp.value) === nU(ultUb) && nU(ultUb) !== nU(sig.ub))) && (ultCod !== sig.cod + sig.ub || new Date().getTime() - ultFill > 6000)) llenar(sig);
     pintar();
   }
   montar(); cargarRot(); tick(); setInterval(tick, 800); setInterval(cargarRot, 600000);
