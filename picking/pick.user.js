@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Picking asistido Dimerc CCP
 // @namespace    dimerc-ccp
-// @version      3.3
+// @version      3.4
 // @description  Usa la rotacion de la app: abre tu zona primero (PB/FV/F), luego las otras; pone la ubicacion y el producto se escanea a mano
 // @match        http://10.10.180.248/*
 // @run-at       document-end
@@ -118,6 +118,7 @@
     var d = String(it.des || '').trim();
     return (d && !/^[A-Za-z]?[0-9]{4,14}$/.test(d.replace(/\s+/g, ''))) ? d : '';
   }
+  function esCajon(u) { var p = String(u || '').toUpperCase().split('-'); return (p[0] === 'FV' || p[0] === 'PB') && (p[1] === '01' || p[1] === '02') && p[2] === '02'; }   // FV/PB 01-02 y 02-02 = cajón
   function ubVoz(u) { var p = String(u || '').split('-'), i; for (i = 0; i < p.length; i++) { if (/^[A-Za-z]{1,3}$/.test(p[i])) p[i] = p[i].toUpperCase().split('').join(' '); } return p.join(', '); }
   function limpiaDes(d) { return String(d || '').replace(/[_*#\/]+/g, ' ').replace(/(\d),(\d)/g, '$1 coma $2').replace(/\s+/g, ' ').trim(); }
   var enCant = false;
@@ -165,7 +166,7 @@
     if (!uInp) return; if (!CAT && new Date().getTime() - tIni < 3000) return;   // esperar el catálogo para decir la descripción uInp.focus(); uInp.value = it.ub;
     evt(uInp, 'input'); evt(uInp, 'change'); enterUbic();
     ultCod = it.cod + it.ub; ultUb = it.ub; ultFill = new Date().getTime();
-    hablar('Ubicación ' + ubVoz(it.ub) + '. ' + (limpiaDes(descDe(it)) || ('producto ' + String(it.cod).replace(/(\d)/g, '$1 '))));   // orden: ubicación → producto (→ cantidad en su pantalla)
+    hablar((esCajon(it.ub) ? 'Cajón. ' : '') + 'Ubicación ' + ubVoz(it.ub) + '. ' + (limpiaDes(descDe(it)) || ('producto ' + String(it.cod).replace(/(\d)/g, '$1 '))));   // orden: ubicación → producto (→ cantidad en su pantalla)
     focoHasta = new Date().getTime() + 6000; var ms = [150, 400, 800, 1400], k;
     for (k = 0; k < ms.length; k++) setTimeout(irAProducto, ms[k]);
   }
