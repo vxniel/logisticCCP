@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Picking asistido Dimerc CCP
 // @namespace    dimerc-ccp
-// @version      3.6
+// @version      3.7
 // @description  Usa la rotacion de la app: abre tu zona primero (PB/FV/F), luego las otras; pone la ubicacion y el producto se escanea a mano
 // @match        http://10.10.180.248/*
 // @run-at       document-end
@@ -56,12 +56,13 @@
       if (per === 2) { if (k + 1 === calle) l1.push(nums[i]); }
       else if (Math.floor(k / 2) + 1 === calle) { if (k % 2 === 0) l1.push(nums[i]); else l2.push(nums[i]); }
     }
-    return l1.concat(l2);
+    var res = l1.concat(l2); if (cfg.dir === 'desc') res.reverse(); return res;
   }
   function filtrar(l) {
     var z = cfg.modo === 'auto' ? '*' : cfg.zona, r = [], i;
     for (i = 0; i < l.length; i++) { if ((z === '*' || l[i].ub.toUpperCase().indexOf(z + '-') === 0) && (cfg.calle === '*' || calleDeUb(l[i].ub) === parseInt(cfg.calle, 10))) r.push(l[i]); }
     if (cfg.orden === 'ubic') r.sort(function (a, b) { return a.ub < b.ub ? -1 : (a.ub > b.ub ? 1 : 0); });
+    if (cfg.dir === 'desc') r.reverse();   // sentido: ascendente (por defecto) o descendente
     return r;
   }
   function pendientes() { var f = filtrar(items), r = [], i; for (i = 0; i < f.length; i++) { if (!hechos[f[i].cod + f[i].ub]) r.push(f[i]); } return r; }
@@ -231,9 +232,9 @@
     return false;
   }
   function filaEstacion(spec) {
-    var rows = document.getElementsByTagName('tr'), i, c;
-    for (i = 0; i < rows.length; i++) { c = rows[i].children; if (c && c.length >= 2 && vis(rows[i]) && /^[0-9]{1,3}$/.test(txt(c[0])) && /^[0-9]+$/.test(txt(c[1])) && !rows[i].getElementsByTagName('table').length && enRango(txt(c[0]), spec)) return rows[i]; }
-    return null;
+    var rows = document.getElementsByTagName('tr'), i, c, ult = null;
+    for (i = 0; i < rows.length; i++) { c = rows[i].children; if (c && c.length >= 2 && vis(rows[i]) && /^[0-9]{1,3}$/.test(txt(c[0])) && /^[0-9]+$/.test(txt(c[1])) && !rows[i].getElementsByTagName('table').length && enRango(txt(c[0]), spec)) { if (cfg.dir !== 'desc') return rows[i]; ult = rows[i]; } }
+    return ult;
   }
   function filaEstacionN(n) { return filaEstacion(String(n)); }
   function enSeleccionEstacion() { var b = document.body.innerText || ''; return /seleccione la estaci/i.test(b); }
@@ -261,6 +262,7 @@
     var b = barra.getElementsByTagName('button'), i; for (i = 0; i < b.length; i++) { var z = b[i].getAttribute('data-z'); if (z) { b[i].style.background = (cfg.modo === 'man' && z === cfg.zona) ? '#16a34a' : '#374151'; } }
     barra.querySelector('[data-m]').style.background = cfg.modo === 'auto' ? '#16a34a' : '#374151';
     var am = barra.querySelectorAll('[data-a]'), q; for (q = 0; q < am.length; q++) { am[q].style.background = cfg.auto ? '#16a34a' : '#b91c1c'; am[q].textContent = cfg.auto ? 'AUTO' : 'OFF'; }
+    var dd = barra.querySelectorAll('[data-d]'), q2; for (q2 = 0; q2 < dd.length; q2++) { dd[q2].textContent = cfg.dir === 'desc' ? '↓ Desc' : '↑ Asc'; dd[q2].style.background = cfg.dir === 'desc' ? '#b45309' : '#374151'; }
     info.style.whiteSpace = cfg.min ? 'nowrap' : 'normal'; info.style.lineHeight = cfg.min ? '28px' : '1.2';
     if (aviso && new Date().getTime() < avisoHasta) { info.innerHTML = '<b style="color:#fbbf24">' + aviso + '</b>'; return; }
     var bloq = pInp && uInp && uInp.value && (pInp.disabled || pInp.readOnly) && ultFill && (new Date().getTime() - ultFill > 1500);
@@ -279,6 +281,7 @@
     b = bt('⏭'); b.title = 'Saltar este producto'; b.onclick = function () { var p = pendientes()[0]; if (p) { hechos[p.cod + p.ub] = 1; ultCod = ''; var s = pendientes()[0]; if (s && cfg.auto) llenar(s); pintar(); } }; barra.appendChild(b);
     b = bt('↺'); b.title = 'Reiniciar lista'; b.onclick = function () { hechos = {}; ultCod = ''; pintar(); }; barra.appendChild(b);
     b = bt('↕'); b.title = 'Orden: lista / ubicación'; b.onclick = function () { cfg.orden = cfg.orden === 'lista' ? 'ubic' : 'lista'; cfgSet(cfg); ultCod = ''; alert('Orden: ' + (cfg.orden === 'lista' ? 'como sale en la lista (arriba→abajo)' : 'por ubicación (A→Z)')); pintar(); }; barra.appendChild(b);
+    b = bt('↑ Asc'); b.setAttribute('data-d', '1'); b.title = 'Sentido del picking: ascendente / descendente'; b.onclick = function () { cfg.dir = cfg.dir === 'desc' ? 'asc' : 'desc'; cfgSet(cfg); ultCod = ''; estVisto = false; pintar(); }; barra.appendChild(b);
     b = bt('🎯'); b.title = 'Mi zona de la rotación primero'; b.setAttribute('data-m', '1'); b.onclick = function () { cfg.modo = 'auto'; cfgSet(cfg); estVisto = false; ultCod = ''; pintar(); }; barra.appendChild(b);
     b = bt('👤'); b.title = '¿Quién eres?'; b.onclick = function () { var t = 'Elige quién eres (número):\n', i, v; for (i = 0; i < NOMBRES.length; i++) { t += (i + 1) + ') ' + NOMBRES[i] + '\n'; } t += 'Actual: ' + (cfg.yo || '—') + (miZona() ? ' → zona ' + miZona() : ''); v = prompt(t, ''); if (v === null || v === '') return; i = parseInt(v, 10); if (i >= 1 && i <= NOMBRES.length) { cfg.yo = NOMBRES[i - 1]; cfgSet(cfg); estVisto = false; pintar(); alert('Listo: ' + cfg.yo + (miZona() ? ' · zona ' + miZona() : ' · sin zona este mes')); } }; barra.appendChild(b);
     b = bt('🏭'); b.title = 'Estación de esta zona'; b.onclick = function () { if (cfg.zona === '*') { alert('Elige PB, FV o F primero.'); return; } var v = prompt('Estaciones de ' + cfg.zona + ' (ej: 22-29 o 7,11):', cfg.estr[cfg.zona] || ''); if (v !== null) { cfg.estr[cfg.zona] = String(v).replace(/\s+/g, ''); cfgSet(cfg); estVisto = false; pintar(); } }; barra.appendChild(b);
