@@ -5884,6 +5884,8 @@ function _setupFirebase() {
     }
   });
 
+  try { if (typeof planFbListen === 'function') planFbListen(db); } catch(e) { console.error('planificación: listener', e); }
+
   // ── Escuchar estado_stock en tiempo real para TODOS los productos ──
   // Este es el valor que realmente persiste entre sesiones/dispositivos: sin este
   // listener, un ajuste de stock guardado en Firebase solo se veía mientras esa
@@ -7024,7 +7026,7 @@ function renderRotacion() {
 
   document.getElementById('rotacion-cards').innerHTML = ZONAS_ROTACION.map(z => `
     <div class="indic-card ${z.color}" style="flex-direction:row;align-items:center;justify-content:space-between;min-height:auto;padding:14px 16px${esConfirmada?'':';opacity:.75;border-style:dashed'}">
-      <div class="indic-label" style="margin-top:0">${z.label}</div>
+      <div class="indic-label" style="margin-top:0">${z.label}<div style="font-size:10px;font-weight:400;opacity:.85;text-transform:none;margin-top:3px">👑 Encargado · ${(typeof PLAN_FUNC_ZONA !== 'undefined' ? PLAN_FUNC_ZONA[z.zona] : []).map(recEsc).join(' · ')}</div></div>
       <div style="font-size:15px;font-weight:800">${asign[z.zona] || '— Sin asignar —'}</div>
     </div>
   `).join('') + (esConfirmada ? '' : `<div style="text-align:center;color:#7d8590;font-size:11px;padding:8px">Proyección automática siguiendo el ciclo de rotación de 4 meses. Aún no confirmada.</div>`);
@@ -8214,7 +8216,49 @@ function exportCPPDF() {
 const PLP_KEY = 'dimerc_plan_personal', PLT_KEY = 'dimerc_plan_tareas';
 let planModoAct = 'personal', planLunes = null;
 function planLoad(k) { try { const a = JSON.parse(localStorage.getItem(k) || '[]'); return Array.isArray(a) ? a : []; } catch(e) { return []; } }
-function planSave(k, a) { try { localStorage.setItem(k, JSON.stringify(a)); } catch(e) {} }
+const PLH_KEY = 'dimerc_plan_hecho';
+const PLAN_NODOS = { 'dimerc_plan_personal': 'plan_personal', 'dimerc_plan_tareas': 'plan_tareas', 'dimerc_plan_hecho': 'plan_hecho', 'dimerc_stock_max': 'stock_max' };
+function planDb() { return (window._db && window._fbReady) ? window._db : null; }
+// Envía a la base común solo lo que cambió (nuevos/modificados/borrados) para que todos los capturadores vean lo mismo
+function planFbDiff(k, antes, ahora) {
+  const db = planDb(), nodo = PLAN_NODOS[k]; if (!db || !nodo) return;
+  const up = {}; let n = 0;
+  Object.keys(ahora).forEach(id => { if (JSON.stringify(ahora[id]) !== JSON.stringify(antes[id])) { up[id] = ahora[id]; n++; } });
+  Object.keys(antes).forEach(id => { if (!(id in ahora)) { up[id] = null; n++; } });
+  if (n) { try { db.ref(nodo).update(up).catch(function() {}); } catch(e) {} }
+}
+function planMapa(a) { if (!Array.isArray(a)) return a || {}; const m = {}; a.forEach(x => { m[String(x.id)] = x; }); return m; }
+function planSave(k, a) {
+  let antes = {}; try { antes = planMapa(JSON.parse(localStorage.getItem(k) || '[]')); } catch(e) {}
+  try { localStorage.setItem(k, JSON.stringify(a)); } catch(e) {}
+  planFbDiff(k, antes, planMapa(a));
+}
+function planHechoLoad() { try { return JSON.parse(localStorage.getItem(PLH_KEY) || '{}') || {}; } catch(e) { return {}; } }
+function planHechoSave(o) { let antes = planHechoLoad(); try { localStorage.setItem(PLH_KEY, JSON.stringify(o)); } catch(e) {} planFbDiff(PLH_KEY, antes, o); }
+function planSlug(t) { return String(t).replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, ''); }
+function planFbRefresh() {
+  const sec = document.getElementById('section-planificacion'); if (!sec || sec.style.display === 'none') return;
+  if (planModoAct === 'personal') { renderPlanMes(); renderPlanPersonal(); } else if (planModoAct === 'tareas') renderPlanTareas(); else renderPlanSM();
+}
+// Escucha la base común: lo que marque o cambie otro capturador aparece aquí al instante
+function planFbListen(db) {
+  [['plan_personal', PLP_KEY, true], ['plan_tareas', PLT_KEY, true], ['plan_hecho', PLH_KEY, false], ['stock_max', PSM_KEY, false]].forEach(sp => {
+    let primera = true;
+    db.ref(sp[0]).on('value', snap => {
+      const rem = snap.val() || {}; let loc;
+      try { loc = JSON.parse(localStorage.getItem(sp[1]) || (sp[2] ? '[]' : '{}')); } catch(e) { loc = sp[2] ? [] : {}; }
+      loc = planMapa(loc);
+      if (primera) {   // lo que solo existía en este equipo (hecho sin señal) se sube
+        const up = {}; let n = 0;
+        Object.keys(loc).forEach(id => { if (!(id in rem)) { up[id] = loc[id]; rem[id] = loc[id]; n++; } });
+        if (n) { try { db.ref(sp[0]).update(up); } catch(e) {} }
+        primera = false;
+      }
+      try { localStorage.setItem(sp[1], JSON.stringify(sp[2] ? Object.keys(rem).map(k => rem[k]) : rem)); } catch(e) {}
+      try { planFbRefresh(); } catch(e) {}
+    });
+  });
+}
 function planISO(d) { return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
 function planDate(iso) { const p = String(iso).split('-'); return new Date(+p[0], +p[1] - 1, +p[2]); }
 function planSumar(iso, n) { const d = planDate(iso); d.setDate(d.getDate() + n); return planISO(d); }
@@ -8266,15 +8310,38 @@ function planCopiarDia() {
   planSave(PLP_KEY, a); document.getElementById('plan-date').value = dest; renderPlanPersonal();
   const e = document.getElementById('plan-err'); e.style.color = '#3fb950'; e.textContent = '✅ ' + n + ' asignaciones copiadas.'; e.style.display = 'block';
 }
+function planZonaDe(fecha, persona) {
+  const mk = String(fecha).slice(0, 7), asign = getRotacionData()[mk] || calcularRotacionSugerida(mk), n = String(persona).trim().toUpperCase();
+  for (let i = 0; i < ROTACION_ZONA_ORDEN.length; i++) { const z = ROTACION_ZONA_ORDEN[i]; if (String(asign[z] || '').trim().toUpperCase() === n) return z; }
+  return null;
+}
+function planNomZona(z) { return z === 'VA' ? 'Va' : z; }
+function planFuncs(x) { return [x.tarea].concat(x.sec || []); }
+function planHecho(id, i) {
+  const x = planLoad(PLP_KEY).filter(r => r.id === id)[0]; if (!x) return;
+  const fn = planFuncs(x)[i]; if (fn == null) return;
+  const key = x.fecha + '_' + planSlug(x.persona) + '_' + planSlug(fn), h = planHechoLoad();
+  if (h[key]) { if (!confirm('¿Desmarcar "' + fn + '" de ' + x.persona + '? (la marcó ' + h[key].u + ')')) return; delete h[key]; }
+  else h[key] = { u: recUser(), ts: Date.now() };
+  planHechoSave(h); renderPlanPersonal();
+}
 function renderPlanPersonal() {
   const f = planFecha(), box = document.getElementById('plan-lista'); if (!box) return;
   const e = document.getElementById('plan-err'); e.style.color = '#f85149';
   document.getElementById('plan-dia').textContent = f ? '· ' + planNombreDia(f) : '';
-  const a = planLoad(PLP_KEY).filter(x => x.fecha === f);
-  document.getElementById('plan-lista-titulo').textContent = 'Personal del día · ' + a.length + ' asignaciones';
+  const a = planLoad(PLP_KEY).filter(x => x.fecha === f), h = planHechoLoad();
+  let tot = 0, ok = 0;
+  a.forEach(x => planFuncs(x).forEach(fn => { tot++; if (h[x.fecha + '_' + planSlug(x.persona) + '_' + planSlug(fn)]) ok++; }));
+  document.getElementById('plan-lista-titulo').textContent = 'Personal del día · ' + a.length + ' personas' + (tot ? ' · ✅ ' + ok + '/' + tot + ' tareas' : '');
   if (!a.length) { box.innerHTML = '<div style="font-size:12px;color:#8b949e">Nadie asignado este día.</div>'; return; }
-  a.sort((x, y) => (x.tarea === 'Picking' ? 0 : 1) - (y.tarea === 'Picking' ? 0 : 1));
-  box.innerHTML = a.map(x => `<div style="display:flex;align-items:center;background:#0d1117;border:1px solid ${x.tarea === 'Picking' ? '#238636' : '#30363d'};border-radius:8px;padding:8px 10px;margin-bottom:6px"><span style="flex:1;font-size:13px"><b>${recEsc(x.persona)}</b> · ${x.tarea === 'Picking' ? '🛒 ' : ''}${recEsc(x.tarea)}${x.sec && x.sec.length ? '<br><span style="color:#8b949e;font-size:11px">Secundarias: ' + x.sec.map(recEsc).join(', ') + '</span>' : ''}${x.nota ? '<br><span style="color:#8b949e;font-size:11px">' + recEsc(x.nota) + '</span>' : ''}</span><button type="button" class="mod-back-btn" style="padding:4px 8px" onclick="planBorrarPersona(${x.id})">🗑️</button></div>`).join('');
+  const orden = ROTACION_ZONA_ORDEN;
+  a.sort((x, y) => { const zx = orden.indexOf(planZonaDe(x.fecha, x.persona)), zy = orden.indexOf(planZonaDe(y.fecha, y.persona)); return (zx < 0 ? 9 : zx) - (zy < 0 ? 9 : zy); });
+  box.innerHTML = a.map(x => {
+    const z = planZonaDe(x.fecha, x.persona);
+    return `<div style="background:#0d1117;border:1px solid #30363d;border-radius:8px;padding:8px 10px;margin-bottom:8px"><div style="display:flex;align-items:center"><span style="flex:1;font-size:13px"><b>${recEsc(x.persona)}</b>${z ? ' <span style="color:#d29922;font-size:11px;font-weight:700">👑 Encargado Zona ' + planNomZona(z) + '</span>' : ''}</span><button type="button" class="mod-back-btn" style="padding:4px 8px" onclick="planBorrarPersona(${x.id})">🗑️</button></div>` +
+      planFuncs(x).map((fn, i) => { const r = h[x.fecha + '_' + planSlug(x.persona) + '_' + planSlug(fn)]; return `<div style="display:flex;align-items:center;margin-top:6px;padding:6px 8px;border-radius:6px;background:${r ? '#0f2a17' : '#161b22'}"><input type="checkbox" ${r ? 'checked' : ''} onchange="planHecho(${x.id},${i})" style="width:22px;height:22px;margin-right:10px"/><span style="flex:1;font-size:12px;${r ? 'text-decoration:line-through;color:#8b949e' : ''}">${i === 0 ? '🛒 ' : ''}${recEsc(fn)}${i === 0 ? ' <span style="color:#6e7681">(principal)</span>' : ''}${r ? '<br><span style="font-size:10px;color:#3fb950;text-decoration:none">✔ ' + recEsc(r.u) + ' · ' + recHora(r.ts) + '</span>' : ''}</span></div>`; }).join('') +
+      (x.nota ? '<div style="color:#8b949e;font-size:11px;margin-top:6px">📝 ' + recEsc(x.nota) + '</div>' : '') + '</div>';
+  }).join('');
 }
 function planExportPersonal() {
   const f = planFecha(), a = planLoad(PLP_KEY).filter(x => x.fecha === f);
@@ -8304,7 +8371,7 @@ function renderPlanMes() {
   const mk = planMesAct(), p = mk.split('-'), box = document.getElementById('plan-mes-reparto'); if (!box) return;
   document.getElementById('plan-mes-titulo').textContent = new Date(+p[0], +p[1] - 1, 1).toLocaleDateString('es-CL', { month: 'long', year: 'numeric' });
   const m = document.getElementById('plan-mes-msg'); m.style.display = 'none';
-  box.innerHTML = planRepartoMes(mk).map(x => `<div style="background:#0d1117;border:1px solid #30363d;border-radius:8px;padding:8px 10px;margin-bottom:6px;font-size:12px"><b style="color:#58a6ff">${recEsc(x.persona)}</b> <span style="color:#8b949e">· Zona ${x.zona === 'VA' ? 'Va' : x.zona} · ${x.funciones.length + 1} funciones</span><br>🛒 Picking${x.funciones.map(f => '<br>• ' + recEsc(f)).join('')}</div>`).join('');
+  box.innerHTML = planRepartoMes(mk).map(x => `<div style="background:#0d1117;border:1px solid #30363d;border-radius:8px;padding:8px 10px;margin-bottom:6px;font-size:12px"><b style="color:#58a6ff">${recEsc(x.persona)}</b> <span style="color:#d29922;font-weight:700">· 👑 Encargado Zona ${x.zona === 'VA' ? 'Va' : x.zona}</span> <span style="color:#8b949e">· ${x.funciones.length + 1} funciones</span><br>🛒 Picking${x.funciones.map(f => '<br>• ' + recEsc(f)).join('')}</div>`).join('');
 }
 function planGenerarMes() {
   const mk = planMesAct(), p = mk.split('-'), y = +p[0], mo = +p[1], m = document.getElementById('plan-mes-msg');
@@ -8321,7 +8388,7 @@ function planGenerarMes() {
 const PSM_KEY = 'dimerc_stock_max';
 let planSMCod = null;
 function psmLoad() { try { const o = JSON.parse(localStorage.getItem(PSM_KEY) || '{}'); return o && typeof o === 'object' ? o : {}; } catch(e) { return {}; } }
-function psmSave(o) { try { localStorage.setItem(PSM_KEY, JSON.stringify(o)); } catch(e) {} }
+function psmSave(o) { let antes = psmLoad(); try { localStorage.setItem(PSM_KEY, JSON.stringify(o)); } catch(e) {} planFbDiff(PSM_KEY, antes, o); }
 function psmProd(cod) { return recProdApp(cod); }
 function psmPicking(d) { return String(d.ubic || '').split(',').filter(u => /^(F|PB)-/i.test(u)).join(', ') || '—'; }
 function planSMBuscar() {
