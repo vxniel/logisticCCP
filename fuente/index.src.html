@@ -75,6 +75,11 @@ body.locked #tools-menu{display:none!important}
 .sbox:focus-within{border-color:#58a6ff;box-shadow:0 0 0 3px rgba(88,166,255,.15)}
 .sico{padding:0 10px 0 14px;font-size:18px;flex-shrink:0}
 #search{flex:1;border:none;outline:none;padding:13px 4px;font-size:16px;background:transparent;color:#e6edf3}
+/* campos dentro de .sbox (Gestión): sin estilo propio se veían como cajas blancas angostas en la Zebra */
+.sbox input,.sbox select,.sbox textarea{flex:1 1 auto;min-width:0;width:100%;box-sizing:border-box;border:none;outline:none;padding:12px 4px;font-size:16px;background:transparent;color:#e6edf3;font-family:inherit;-webkit-appearance:none;appearance:none}
+.sbox input::placeholder{color:#6e7681}
+.sbox input[type=date]{min-height:44px}
+.sbox select option{background:#161b22;color:#e6edf3}
 #search::placeholder{color:#484f58}
 #xbtn{padding:0 14px;background:none;border:none;color:#7d8590;font-size:20px;cursor:pointer;line-height:1;display:none}
 
@@ -382,6 +387,22 @@ body.locked #section-barcode,
 body.locked #section-trazabilidad,
 body.locked #section-produccion{display:none!important}
 
+/* Pantallas bajas (Zebra WT6000 en horizontal, ~320 px de alto): cabecera compacta y más espacio útil */
+@media (max-height:560px){
+  .top{position:static;padding:6px 12px 0}
+  .top h1{font-size:14px}
+  .top p{display:none}
+  #cl-clock{margin-top:0}
+  #nav-tabs{margin-top:4px}
+  .nav-tab{padding:6px 4px;font-size:12px}
+  .nav-dropdown-menu{max-height:60vh;overflow-y:auto}
+  .mod-wrap{padding:8px;gap:8px}
+  .mod-card{padding:10px}
+  .mod-step-desc{font-size:12px}
+  .sico{padding:0 6px 0 10px;font-size:16px}
+  .sbox input,.sbox select{padding:9px 4px}
+  .mod-confirm-btn,.mod-back-btn{min-height:40px}
+}
 @keyframes shake{
   0%,100%{transform:translateX(0)}
   20%{transform:translateX(-8px)}
@@ -3604,6 +3625,7 @@ function nuevoProductoSave() {
       <div class="sbox"><span class="sico">🏷️</span><input id="rec-pallet" type="text" autocomplete="off" placeholder="Escanea o escribe el N° de pallet" onkeydown="if(event.key==='Enter'||event.keyCode===13){event.preventDefault();recAgregar();}"/></div>
       <div class="mod-step-desc" style="margin:10px 0 6px">📦 Bultos por pallet (esperado)</div>
       <div class="sbox"><span class="sico">📦</span><input id="rec-esperado" type="number" min="1" inputmode="numeric" value="32" onchange="recGuardarEsperado()"/></div>
+      <label style="display:flex;align-items:center;font-size:12px;color:#8b949e;margin-top:10px"><input type="checkbox" id="rec-pedir-conf" onchange="recGuardarEsperado()" style="width:18px;height:18px;margin-right:8px"/> Confirmar la cantidad (Digitación) en cada pallet</label>
       <div id="rec-err" style="font-size:12px;color:#f85149;margin-top:6px;display:none"></div>
       <button class="mod-confirm-btn" onclick="recAgregar()">✔ Ingresar pallet</button>
     </div>
@@ -3634,7 +3656,7 @@ function nuevoProductoSave() {
       <div id="rec-historial" style="display:flex;flex-direction:column;gap:8px;margin-top:10px"></div>
     </div>
 
-    <div id="rec-enlace" style="display:none;position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.75);align-items:center;justify-content:center;padding:12px">
+    <div id="rec-enlace" style="display:none;position:fixed;top:0;left:0;right:0;bottom:0;overflow-y:auto;z-index:9999;background:rgba(0,0,0,.75);align-items:center;justify-content:center;padding:12px">
       <div style="background:#161b22;border:2px solid #d29922;border-radius:12px;padding:14px;width:100%;max-width:360px">
         <div style="font-weight:800;margin-bottom:6px">🔗 Enlazar producto del rótulo</div>
         <div style="font-size:12px;color:#8b949e">Código del proveedor (rótulo): <b id="rec-enl-prod" style="color:#fff"></b><br>Se pide una sola vez; después el sistema lo reconoce solo.</div>
@@ -3650,7 +3672,7 @@ function nuevoProductoSave() {
       </div>
     </div>
 
-    <div id="rec-confirm" style="display:none;position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.75);align-items:center;justify-content:center;padding:12px">
+    <div id="rec-confirm" style="display:none;position:fixed;top:0;left:0;right:0;bottom:0;overflow-y:auto;z-index:9999;background:rgba(0,0,0,.75);align-items:center;justify-content:center;padding:12px">
       <div style="background:#161b22;border:2px solid #1f6feb;border-radius:12px;padding:14px;width:100%;max-width:360px">
         <div style="font-size:11px;color:#8b949e">Pallet N°</div>
         <div id="rec-conf-cod" style="font-weight:800;font-size:16px;word-break:break-all;margin-bottom:10px"></div>
@@ -8107,7 +8129,7 @@ function initRecFecha() {
     d.value = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-${String(now.getDate()).padStart(2,'0')}`;
   }
   d.onchange = function() { const a = recLoad(), r = recAbierta(a); if (r) { r.fecha = recFecha(); recSave(a); } renderRec(); };
-  try { const e = localStorage.getItem('dimerc_rec_esperado'); if (e) document.getElementById('rec-esperado').value = e; } catch(e) {}
+  try { const e = localStorage.getItem('dimerc_rec_esperado'); if (e) document.getElementById('rec-esperado').value = e; document.getElementById('rec-pedir-conf').checked = localStorage.getItem('dimerc_rec_conf') === '1'; } catch(e) {}
   const r0 = recAbierta(recLoad()); if (r0) recTipo = r0.tipo;
   renderRec();
 }
@@ -8120,7 +8142,8 @@ function recSetTipo(t) {
 }
 function recError(msg) { const e = document.getElementById('rec-err'); e.style.color = '#f85149'; e.textContent = msg || ''; e.style.display = msg ? 'block' : 'none'; }
 function recEsperado() { const v = parseInt(document.getElementById('rec-esperado').value, 10); return v > 0 ? v : 32; }
-function recGuardarEsperado() { try { localStorage.setItem('dimerc_rec_esperado', String(recEsperado())); } catch(e) {} }
+function recGuardarEsperado() { try { localStorage.setItem('dimerc_rec_esperado', String(recEsperado())); localStorage.setItem('dimerc_rec_conf', document.getElementById('rec-pedir-conf').checked ? '1' : '0'); } catch(e) {} }
+let recEdit = null;
 let recPendiente = null, recAvisoDif = false;
 // Rótulo Suzano: código de barras largo de 26 dígitos = 9 producto + 7 pedido + 2 ítem + 4 volumen + 4 peso neto (kg). Identifica un pallet CERRADO (completo).
 function recParseSuz(c) {
@@ -8196,7 +8219,13 @@ function recAgregar() {
   const r = recAbierta(recLoad());
   if (r && r.pallets.some(p => p.cod === cod)) { recError('El pallet ' + cod + ' ya está ticketeado en esta recepción.'); inp.select(); return; }
   const sz = recParseSuz(cod); if (sz) { recIngresarCerrado(sz, cod); return; }
-  recPendiente = cod; recAvisoDif = false;
+  if (!document.getElementById('rec-pedir-conf').checked) {          // el N° de pallet (etiqueta) se registra directo, uno por uno
+    const a = recLoad(); let r = recAbierta(a), esp = recEsperado();
+    if (!r) { r = { id: Date.now(), fecha: recFecha(), tipo: recTipo, pallets: [], cerrada: false }; a.push(r); }
+    r.fecha = recFecha(); r.tipo = recTipo; r.pallets.push({ cod: cod, ts: Date.now(), user: recUser(), esp: esp, rec: esp });
+    recSave(a); inp.value = ''; renderRec(); inp.focus(); recInfo('✅ Pallet ' + cod + ' · ' + esp + ' bultos', true); return;
+  }
+  recPendiente = cod; recAvisoDif = false; recEdit = null;
   const esp = recEsperado();
   document.getElementById('rec-conf-cod').textContent = cod;
   document.getElementById('rec-conf-esp').textContent = esp;
@@ -8205,8 +8234,18 @@ function recAgregar() {
   document.getElementById('rec-confirm').style.display = 'flex';
   setTimeout(function() { dig.focus(); dig.select(); }, 30);
 }
+function recEditar(i) {
+  const r = recAbierta(recLoad()); if (!r || !r.pallets[i]) return; const p = r.pallets[i];
+  recEdit = i; recPendiente = p.cod; recAvisoDif = false;
+  document.getElementById('rec-conf-cod').textContent = p.cod;
+  document.getElementById('rec-conf-esp').textContent = p.esp != null ? p.esp : recEsperado();
+  document.getElementById('rec-conf-msg').textContent = '';
+  const dig = document.getElementById('rec-conf-dig'); dig.value = p.rec != null ? p.rec : '';
+  document.getElementById('rec-confirm').style.display = 'flex';
+  setTimeout(function() { dig.focus(); dig.select(); }, 30);
+}
 function recCerrarConfirm() {
-  document.getElementById('rec-confirm').style.display = 'none'; recPendiente = null;
+  document.getElementById('rec-confirm').style.display = 'none'; recPendiente = null; recEdit = null;
   const i = document.getElementById('rec-pallet'); i.value = ''; i.focus();
 }
 function recGrabar() {
@@ -8216,6 +8255,7 @@ function recGrabar() {
   if (!(recv >= 0)) { msg.textContent = 'Digita la cantidad de bultos.'; return; }
   if (recv !== esp && !recAvisoDif) { recAvisoDif = true; msg.textContent = '⚠️ Distinta a ' + esp + ' (diferencia ' + (recv - esp) + '). Pulsa Grabar otra vez para confirmar.'; return; }
   const a = recLoad(); let r = recAbierta(a);
+  if (recEdit != null && r && r.pallets[recEdit]) { r.pallets[recEdit].rec = recv; recSave(a); recCerrarConfirm(); renderRec(); return; }
   if (!r) { r = { id: Date.now(), fecha: recFecha(), tipo: recTipo, pallets: [], cerrada: false }; a.push(r); }
   r.fecha = recFecha(); r.tipo = recTipo;
   r.pallets.push({ cod: recPendiente, ts: Date.now(), user: recUser(), esp: esp, rec: recv });
@@ -8250,7 +8290,7 @@ function renderRec() {
   const lista = document.getElementById('rec-lista');
   lista.innerHTML = n ? r.pallets.map((p, i) => `<div style="display:flex;align-items:center;gap:8px;background:#0d1117;border:1px solid #30363d;border-radius:8px;padding:8px 10px">
       <b style="min-width:26px;color:#8b949e">${i + 1}</b><span style="flex:1;font-weight:700;word-break:break-all">${p.cerrado ? '🔒 ' + recEsc(p.desc || p.app) : recEsc(p.cod)}${p.cerrado ? '<div style="font-size:10px;color:#8b949e;font-weight:400">' + recEsc(p.app) + ' · pedido ' + recEsc(p.pedido) + '-' + recEsc(p.item) + ' · ' + p.peso + ' kg · vol ' + p.vol + '</div>' : ''}</span>
-      <span style="font-weight:700;${p.rec != null && p.rec !== p.esp ? 'color:#f85149' : 'color:#3fb950'}">${p.rec != null ? p.rec : '—'} bultos</span>
+      <span onclick="recEditar(${i})" title="Tocar para cambiar la cantidad" style="cursor:pointer;text-decoration:underline;font-weight:700;${p.rec != null && p.rec !== p.esp ? 'color:#f85149' : 'color:#3fb950'}">${p.rec != null ? p.rec : '—'} bultos</span>
       <span style="font-size:11px;color:#8b949e">${recHora(p.ts)} · ${recEsc(p.user)}</span>
       <button type="button" class="mod-back-btn" style="padding:4px 8px" onclick="recBorrar(${i})" title="Borrar">🗑️</button></div>`).join('')
     : '<div style="font-size:12px;color:#8b949e">Aún no hay pallets ticketeados.</div>';
@@ -10923,5 +10963,130 @@ body.locked #voz-fab,body.locked #voz-panel{display:none!important}
 })();
 </script>
 
+<script>
+/* Compatibilidad Chromium 52 (Zebra WT6000): sin CSS Grid ni "gap" en flex. Reemplaza ambos con flex + márgenes. */
+(function () {
+  var FORZAR = /[?&]compat=1/.test(location.search);
+  var sinGrid = true, sinGap = true;
+  try { sinGrid = !(window.CSS && CSS.supports && CSS.supports('display', 'grid')); } catch (e) {}
+  try {
+    var t = document.createElement('div'); t.style.cssText = 'display:flex;flex-direction:column;gap:7px;position:absolute;visibility:hidden';
+    t.innerHTML = '<i></i><i></i>'; document.documentElement.appendChild(t);
+    sinGap = t.offsetHeight < 7; document.documentElement.removeChild(t);
+  } catch (e) {}
+  if (!FORZAR && !sinGrid && !sinGap) return;
+  var reglas = null;
+  function px(v) { var n = parseFloat(v); return isNaN(n) ? 0 : n; }
+  function decls(txt) {
+    var o = {}, partes = txt.split(';'), i, k, v, p;
+    for (i = 0; i < partes.length; i++) { p = partes[i]; k = p.indexOf(':'); if (k < 0) continue; v = p.slice(k + 1).replace(/!important/i, '').trim(); o[p.slice(0, k).trim().toLowerCase()] = v; }
+    return o;
+  }
+  function leerReglas() {
+    reglas = []; var st = document.getElementsByTagName('style'), i, m, re = /([^{}]+)\{([^{}]*)\}/g, d, txt;
+    for (i = 0; i < st.length; i++) {
+      txt = st[i].textContent.replace(/\/\*[\s\S]*?\*\//g, ''); re.lastIndex = 0;
+      while ((m = re.exec(txt))) {
+        if (!/(^|;|\s)(display\s*:\s*(inline-)?(grid|flex)|gap\s*:|grid-gap\s*:|row-gap\s*:|column-gap\s*:)/i.test(m[2])) continue;
+        d = decls(m[2]); if (!(d.gap || d['grid-gap'] || d['row-gap'] || d['column-gap'] || /grid/.test(d.display || ''))) continue;
+        reglas.push({ sel: m[1].trim(), d: d });
+      }
+    }
+  }
+  function gaps(d) {
+    var g = (d.gap || d['grid-gap'] || '').split(/\s+/).filter(Boolean), r = 0, c = 0;
+    if (g.length) { r = px(g[0]); c = g.length > 1 ? px(g[1]) : r; }
+    if (d['row-gap']) r = px(d['row-gap']); if (d['column-gap']) c = px(d['column-gap']);
+    return { r: r, c: c };
+  }
+  function columnas(spec) {
+    if (!spec) return null; var m = spec.match(/^repeat\(\s*(\d+)\s*,\s*(.+)\)$/i), out = [], i;
+    if (m) { for (i = 0; i < +m[1]; i++) out.push(m[2].trim()); return out; }
+    m = spec.match(/^repeat\(\s*auto-(?:fill|fit)\s*,\s*minmax\(\s*([\d.]+)px/i); if (m) return { auto: px(m[1]) };
+    return spec.split(/\s+/).filter(Boolean);
+  }
+  function limpiar(h) { h.style.marginLeft = h.style.marginRight = h.style.marginTop = h.style.marginBottom = ''; if (h.__cg) { h.style.width = h.style.flex = h.style.boxSizing = h.style.minWidth = ''; h.__cg = 0; } }
+  function aplicar(el, d) {
+    if (FORZAR) { try { el.style.gap = '0px'; } catch (e) {} }   // solo en pruebas: anula el gap nativo para verificar el parche
+    if (el.__gd) d = el.__gd; else if (/grid/.test((d.display || '').toLowerCase())) el.__gd = d;
+    var cs, disp = (d.display || '').toLowerCase(), g = gaps(d), hijos = [], i, h, n, cols, esGrid = /grid/.test(disp);
+    for (i = 0; i < el.children.length; i++) { h = el.children[i]; if (h.__cgh) { /* ya procesado en esta pasada */ } hijos.push(h); }
+    if (!hijos.length) return;
+    cs = getComputedStyle(el);
+    if (esGrid) {
+      cols = columnas(d['grid-template-columns']);
+      el.style.display = 'flex'; el.style.flexWrap = 'wrap';
+      if (cols && cols.auto) {            // auto-fill / auto-fit con mínimo
+        for (i = 0; i < hijos.length; i++) { h = hijos[i]; h.style.flex = '1 1 ' + cols.auto + 'px'; h.style.minWidth = cols.auto + 'px'; h.style.boxSizing = 'border-box'; h.style.marginRight = g.c + 'px'; h.style.marginBottom = g.r + 'px'; h.__cg = 1; }
+        return;
+      }
+      if (!cols || cols.length < 2) {       // una sola columna
+        for (i = 0; i < hijos.length; i++) { h = hijos[i]; h.style.width = '100%'; h.style.boxSizing = 'border-box'; h.style.marginBottom = (i < hijos.length - 1 ? g.r : 0) + 'px'; h.__cg = 1; }
+        el.style.flexDirection = 'column'; el.style.flexWrap = 'nowrap'; return;
+      }
+      n = cols.length; var fijo = 0, fr = 0, k;
+      for (k = 0; k < n; k++) { if (/px$/i.test(cols[k])) fijo += px(cols[k]); else if (/fr$/i.test(cols[k])) fr += parseFloat(cols[k]) || 1; }
+      for (i = 0; i < hijos.length; i++) {
+        h = hijos[i]; k = i % n; h.__cg = 1; h.style.boxSizing = 'border-box';
+        if (/px$/i.test(cols[k])) { h.style.flex = '0 0 ' + px(cols[k]) + 'px'; h.style.width = px(cols[k]) + 'px'; }
+        else if (/fr$/i.test(cols[k]) && /auto/i.test(cols.join(' '))) { h.style.flex = '1 1 0'; h.style.minWidth = '0'; }
+        else if (/fr$/i.test(cols[k])) { h.style.flex = '0 0 auto'; h.style.width = 'calc((100% - ' + (fijo + g.c * (n - 1)) + 'px) * ' + ((parseFloat(cols[k]) || 1) / (fr || 1)) + ')'; }
+        else { h.style.flex = '0 0 auto'; }          // auto
+        h.style.marginRight = (k === n - 1 ? 0 : g.c) + 'px';
+        h.style.marginBottom = (i + n < hijos.length ? g.r : 0) + 'px';
+      }
+      return;
+    }
+    // flex con gap
+    if (el.__gg) g = el.__gg; else el.__gg = g;
+    var col = /column/.test(cs.flexDirection), wrap = /wrap/.test(cs.flexWrap || d['flex-wrap'] || '');
+    for (i = 0; i < hijos.length; i++) {
+      h = hijos[i]; h.__cg = 1;
+      if (wrap) { h.style.marginRight = g.c + 'px'; h.style.marginBottom = g.r + 'px'; }
+      else if (col) { if (i > 0) h.style.marginTop = g.r + 'px'; }
+      else { if (i > 0) h.style.marginLeft = g.c + 'px'; }
+    }
+  }
+  var ocupado = false, pendiente = false, ultimo = 0;
+  function pasada() {
+    ocupado = true;
+    try {
+      if (!reglas) leerReglas();
+      var i, j, els, e;
+      for (i = 0; i < reglas.length; i++) {
+        var sels = reglas[i].sel.split(',');
+        for (j = 0; j < sels.length; j++) {
+          if (/:(hover|active|focus|checked|disabled|before|after)/.test(sels[j]) || /^@/.test(sels[j].trim())) continue;
+          try { els = document.querySelectorAll(sels[j].trim().replace(/^.*\}\s*/, '')); } catch (x) { continue; }
+          for (e = 0; e < els.length; e++) {
+            var dd = reglas[i].d; if (!/(flex|grid)/.test(dd.display || '') && !/(flex|grid)/.test(getComputedStyle(els[e]).display)) continue;
+            if (!dd.display) { dd = {}; for (var kk in reglas[i].d) dd[kk] = reglas[i].d[kk]; dd.display = getComputedStyle(els[e]).display; }
+            aplicar(els[e], dd);
+          }
+        }
+      }
+      els = document.querySelectorAll('[style*="gap"],[style*="grid"]');
+      for (e = 0; e < els.length; e++) {
+        var d2 = decls(els[e].getAttribute('style') || ''); if (!(d2.gap || d2['grid-gap'] || /grid/.test(d2.display || ''))) continue;
+        if (/grid/.test(d2.display || '') && els[e].__cgDone) { /* mantiene display flex ya aplicado */ }
+        if (!d2.display) d2.display = getComputedStyle(els[e]).display;
+        aplicar(els[e], d2);
+      }
+    } catch (x) {}
+    ocupado = false; ultimo = Date.now();
+  }
+  function programar() {
+    if (pendiente) return; pendiente = true;
+    setTimeout(function () { pendiente = false; pasada(); }, Math.max(120, 400 - (Date.now() - ultimo)));
+  }
+  function iniciar() {
+    pasada();
+    try { new MutationObserver(function (m) { if (!ocupado) programar(); }).observe(document.body, { childList: true, subtree: true }); } catch (e) { setInterval(pasada, 1500); }
+    window.addEventListener('resize', programar);
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', iniciar); else iniciar();
+  window.__compat52 = { pasada: pasada, sinGrid: sinGrid, sinGap: sinGap };
+})();
+</script>
 </body>
 </html>
