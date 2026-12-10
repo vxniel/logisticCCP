@@ -8152,7 +8152,7 @@ function recParseSuz(c) {
 }
 // Rótulo Sylvamo: código SKU (ej. CHX075CCA0216027910S324) = igual en todos los pallets del producto; la clave es el código de cliente (primeros 9). Se escanea una vez y queda como producto activo.
 function recParseSku(c) {
-  const m = /^([A-Z]{3}[0-9]{3}[A-Z]{3})[0-9A-Z]{8,}$/.exec(c);
+  const m = /^([A-Z]{3}[0-9]{3}[A-Z]{2,4})[0-9][0-9A-Z]{7,}$/.exec(c);
   return m ? { prod: m[1], sku: 1, pedido: '', item: '', vol: null, peso: null } : null;
 }
 let recSku = null;   // producto activo: {prod, app, b, desc}
