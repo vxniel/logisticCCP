@@ -8150,6 +8150,24 @@ function recParseSuz(c) {
   if (!/^[0-9]{26}$/.test(c)) return null;
   return { prod: '0' + c.slice(0, 9), pedido: c.slice(9, 16), item: c.slice(16, 18), vol: parseInt(c.slice(18, 22), 10), peso: parseInt(c.slice(22, 26), 10) };
 }
+// Rótulo Sylvamo: código SKU (ej. CHX075CCA0216027910S324) = igual en todos los pallets del producto; la clave es el código de cliente (primeros 9). Se escanea una vez y queda como producto activo.
+function recParseSku(c) {
+  const m = /^([A-Z]{3}[0-9]{3}[A-Z]{3})[0-9A-Z]{8,}$/.exec(c);
+  return m ? { prod: m[1], sku: 1, pedido: '', item: '', vol: null, peso: null } : null;
+}
+let recSku = null;   // producto activo: {prod, app, b, desc}
+function recSkuPintar() {
+  let e = document.getElementById('rec-sku-activo');
+  if (!e) { e = document.createElement('div'); e.id = 'rec-sku-activo'; e.style.cssText = 'margin-top:6px;padding:6px 8px;border:1px solid #1f6feb;border-radius:8px;background:#0d1117;font-size:12px;display:none;align-items:center'; const r = document.getElementById('rec-err'); r.parentNode.insertBefore(e, r); }
+  if (!recSku) { e.style.display = 'none'; return; }
+  e.style.display = 'flex';
+  e.innerHTML = '<span style="flex:1">📦 Producto activo: <b>' + recEsc(recSku.desc || recSku.app) + '</b> (' + recEsc(recSku.app) + ') · ' + recSku.b + ' bultos/pallet<br><span style="color:#8b949e">Escanea o escribe los N° de pallet (21542, H6F2104H09…)</span></span><button type="button" class="mod-back-btn" style="padding:4px 8px" onclick="recSku=null;recSkuPintar()">✖</button>';
+}
+function recActivarSku(sk, en) {
+  const d = recProdApp(en.app); recSku = { prod: sk.prod, app: en.app, b: en.b > 0 ? en.b : recEsperado(), desc: d ? d.desc : '' };
+  recSkuPintar(); const i = document.getElementById('rec-pallet'); i.value = ''; i.focus();
+  recInfo('✅ SKU reconocido: ' + (d ? d.desc : en.app) + '. Ahora escanea los N° de pallet.', true);
+}
 function recEnlaces() { try { return JSON.parse(localStorage.getItem('dimerc_rec_enlaces') || '{}') || {}; } catch(e) { return {}; } }
 function recEnlSave(en) { try { localStorage.setItem('dimerc_rec_enlaces', JSON.stringify(en)); } catch(e) {} }
 function recEnl(prod) { const v = recEnlaces()[prod]; if (!v) return null; return typeof v === 'string' ? { app: v, b: 0 } : v; }   // {app: código interno, b: bultos por pallet}
@@ -8159,8 +8177,8 @@ function recAgregarEnlaceManual() {
   const msg = document.getElementById('rec-man-msg'); msg.style.color = '#f85149';
   let l = (document.getElementById('rec-man-largo').value || '').trim(), int = (document.getElementById('rec-man-int').value || '').trim().replace(/^0+/, ''), b = parseInt(document.getElementById('rec-man-b').value, 10), prod = '';
   const sz = recParseSuz(l);
-  if (sz) prod = sz.prod; else if (/^[0-9]{10}$/.test(l)) prod = l; else if (/^[0-9]{9}$/.test(l)) prod = '0' + l;
-  if (!prod) { msg.textContent = 'Escanea el código largo del rótulo (26 dígitos) o escribe los 10 dígitos del producto.'; return; }
+  const sk0 = recParseSku(l.toUpperCase()); if (sz) prod = sz.prod; else if (sk0) prod = sk0.prod; else if (/^[0-9]{10}$/.test(l)) prod = l; else if (/^[0-9]{9}$/.test(l)) prod = '0' + l;
+  if (!prod) { msg.textContent = 'Escanea el código largo (26 dígitos) o el SKU del rótulo, o escribe los 10 dígitos del producto.'; return; }
   if (!recProdApp(int)) { msg.textContent = 'El código interno ' + (int || '') + ' no existe en la app.'; return; }
   if (!(b > 0)) { msg.textContent = 'Indica los bultos por pallet.'; return; }
   const en = recEnlaces(); en[prod] = { app: int, b: b }; recEnlSave(en);
@@ -8200,6 +8218,7 @@ function recEnlazar() {
   if (!(bl > 0)) { msg.textContent = 'Indica los bultos por pallet de este producto.'; return; }
   const en = recEnlaces(); en[recSuzPend.sz.prod] = { app: cod, b: bl }; recEnlSave(en);
   const pe = recSuzPend; recSuzPend = null; document.getElementById('rec-enlace').style.display = 'none';
+  if (pe.sz.sku) { recActivarSku(pe.sz, en[pe.sz.prod]); return; }
   recGrabarCerrado(pe.sz, pe.cod, cod, bl);
 }
 function recGrabarCerrado(sz, cod, app, bultos) {
@@ -8211,6 +8230,14 @@ function recGrabarCerrado(sz, cod, app, bultos) {
   const i = document.getElementById('rec-pallet'); i.value = ''; renderRec(); i.focus();
   recInfo('✅ Pallet cerrado: ' + (d ? d.desc : app) + ' (' + app + ') · ' + esp + ' bultos', true);
 }
+function recGrabarConSku(cod) {
+  const a = recLoad(); let r = recAbierta(a);
+  if (!r) { r = { id: Date.now(), fecha: recFecha(), tipo: recTipo, pallets: [], cerrada: false }; a.push(r); }
+  r.fecha = recFecha(); r.tipo = recTipo;
+  r.pallets.push({ cod: cod, ts: Date.now(), user: recUser(), esp: recSku.b, rec: recSku.b, cerrado: 1, prod: recSku.prod, app: recSku.app, desc: recSku.desc, pedido: '', item: '', vol: null, peso: null });
+  recSave(a); const i = document.getElementById('rec-pallet'); i.value = ''; renderRec(); i.focus();
+  recInfo('✅ Pallet ' + cod + ' · ' + (recSku.desc || recSku.app) + ' · ' + recSku.b + ' bultos', true);
+}
 function recAgregar() {
   const inp = document.getElementById('rec-pallet'), cod = (inp.value || '').trim();
   recError('');
@@ -8219,6 +8246,18 @@ function recAgregar() {
   const r = recAbierta(recLoad());
   if (r && r.pallets.some(p => p.cod === cod)) { recError('El pallet ' + cod + ' ya está ticketeado en esta recepción.'); inp.select(); return; }
   const sz = recParseSuz(cod); if (sz) { recIngresarCerrado(sz, cod); return; }
+  const sk = recParseSku(cod.toUpperCase());
+  if (sk) {
+    const en = recEnl(sk.prod);
+    if (en) { recActivarSku(sk, en); return; }
+    recSuzPend = { sz: sk, cod: cod };
+    document.getElementById('rec-enl-prod').textContent = sk.prod;
+    document.getElementById('rec-enl-cod').value = ''; document.getElementById('rec-enl-bultos').value = recEsperado(); document.getElementById('rec-enl-msg').textContent = '';
+    document.getElementById('rec-enlace').style.display = 'flex';
+    setTimeout(function() { document.getElementById('rec-enl-cod').focus(); }, 30);
+    return;
+  }
+  if (recSku && !document.getElementById('rec-pedir-conf').checked) { recGrabarConSku(cod); return; }
   if (!document.getElementById('rec-pedir-conf').checked) {          // el N° de pallet (etiqueta) se registra directo, uno por uno
     const a = recLoad(); let r = recAbierta(a), esp = recEsperado();
     if (!r) { r = { id: Date.now(), fecha: recFecha(), tipo: recTipo, pallets: [], cerrada: false }; a.push(r); }
@@ -8307,7 +8346,7 @@ function renderRec() {
   document.getElementById('rec-lista-titulo').textContent = 'Pallets ticketeados: ' + n + (r ? ' · ' + totB + ' bultos · ' + r.tipo : '');
   const lista = document.getElementById('rec-lista');
   lista.innerHTML = n ? r.pallets.map((p, i) => `<div style="display:flex;align-items:center;gap:8px;background:#0d1117;border:1px solid #30363d;border-radius:8px;padding:8px 10px">
-      <b style="min-width:26px;color:#8b949e">${i + 1}</b><span style="flex:1;font-weight:700;word-break:break-all">${p.cerrado ? '🔒 ' + recEsc(p.desc || p.app) : recEsc(p.cod)}${p.cerrado ? '<div style="font-size:10px;color:#8b949e;font-weight:400">' + recEsc(p.app) + ' · pedido ' + recEsc(p.pedido) + '-' + recEsc(p.item) + ' · ' + p.peso + ' kg · vol ' + p.vol + '</div>' : ''}</span>
+      <b style="min-width:26px;color:#8b949e">${i + 1}</b><span style="flex:1;font-weight:700;word-break:break-all">${p.cerrado ? '🔒 ' + recEsc(p.desc || p.app) : recEsc(p.cod)}${p.cerrado ? '<div style="font-size:10px;color:#8b949e;font-weight:400">' + (p.pedido ? '' : recEsc(p.cod) + ' · ') + recEsc(p.app) + (p.pedido ? ' · pedido ' + recEsc(p.pedido) + '-' + recEsc(p.item) + ' · ' + p.peso + ' kg · vol ' + p.vol : '') + '</div>' : ''}</span>
       <span onclick="recEditar(${i})" title="Tocar para cambiar la cantidad" style="cursor:pointer;text-decoration:underline;font-weight:700;${p.rec != null && p.rec !== p.esp ? 'color:#f85149' : 'color:#3fb950'}">${p.rec != null ? p.rec : '—'} bultos</span>
       <span style="font-size:11px;color:#8b949e">${recHora(p.ts)} · ${recEsc(p.user)}</span>
       <button type="button" class="mod-back-btn" style="padding:4px 8px" onclick="recBorrar(${i})" title="Borrar">🗑️</button></div>`).join('')
