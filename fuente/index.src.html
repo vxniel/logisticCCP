@@ -3602,8 +3602,10 @@ function nuevoProductoSave() {
     <div class="mod-card">
       <div class="mod-step-desc" style="margin-bottom:6px">🏷️ Ingresar código N° pallet</div>
       <div class="sbox"><span class="sico">🏷️</span><input id="rec-pallet" type="text" autocomplete="off" placeholder="Escanea o escribe el N° de pallet" onkeydown="if(event.key==='Enter'||event.keyCode===13){event.preventDefault();recAgregar();}"/></div>
+      <div class="mod-step-desc" style="margin:10px 0 6px">📦 Bultos por pallet (esperado)</div>
+      <div class="sbox"><span class="sico">📦</span><input id="rec-esperado" type="number" min="1" inputmode="numeric" value="32" onchange="recGuardarEsperado()"/></div>
       <div id="rec-err" style="font-size:12px;color:#f85149;margin-top:6px;display:none"></div>
-      <button class="mod-confirm-btn" onclick="recAgregar()">✔ Agregar pallet</button>
+      <button class="mod-confirm-btn" onclick="recAgregar()">✔ Ingresar pallet</button>
     </div>
 
     <div class="mod-card">
@@ -3615,6 +3617,24 @@ function nuevoProductoSave() {
     <div class="mod-card">
       <div class="mod-step-label">🗂️ Recepciones cerradas del día</div>
       <div id="rec-historial" style="display:flex;flex-direction:column;gap:8px;margin-top:10px"></div>
+    </div>
+
+    <div id="rec-confirm" style="display:none;position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.75);align-items:center;justify-content:center;padding:12px">
+      <div style="background:#161b22;border:2px solid #1f6feb;border-radius:12px;padding:14px;width:100%;max-width:360px">
+        <div style="font-size:11px;color:#8b949e">Pallet N°</div>
+        <div id="rec-conf-cod" style="font-weight:800;font-size:16px;word-break:break-all;margin-bottom:10px"></div>
+        <div style="display:flex;gap:10px">
+          <div style="flex:1;text-align:center"><div style="font-size:12px;color:#8b949e">Cantidad</div>
+            <div id="rec-conf-esp" style="font-size:34px;font-weight:800;color:#58a6ff;background:#0d1117;border:1px solid #30363d;border-radius:8px;padding:6px 0">32</div></div>
+          <div style="flex:1;text-align:center"><div style="font-size:12px;color:#8b949e">Digitación</div>
+            <input id="rec-conf-dig" type="number" min="0" inputmode="numeric" style="width:100%;box-sizing:border-box;font-size:34px;font-weight:800;text-align:center;background:#0d1117;color:#fff;border:2px solid #d29922;border-radius:8px;padding:6px 0" onkeydown="if(event.key==='Enter'||event.keyCode===13){event.preventDefault();recGrabar();}else if(event.key==='Escape'||event.keyCode===27){recCerrarConfirm();}"/></div>
+        </div>
+        <div id="rec-conf-msg" style="font-size:12px;color:#f85149;margin-top:8px;min-height:16px"></div>
+        <div style="display:flex;gap:8px;margin-top:10px">
+          <button type="button" class="mod-back-btn" style="flex:1" onclick="recCerrarConfirm()">↩ Cerrar</button>
+          <button type="button" class="mod-confirm-btn" style="flex:1;margin:0" onclick="recGrabar()">💾 Grabar</button>
+        </div>
+      </div>
     </div>
 
     <div style="display:flex;gap:8px;flex-wrap:wrap">
@@ -8056,6 +8076,7 @@ function initRecFecha() {
     d.value = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-${String(now.getDate()).padStart(2,'0')}`;
   }
   d.onchange = function() { const a = recLoad(), r = recAbierta(a); if (r) { r.fecha = recFecha(); recSave(a); } renderRec(); };
+  try { const e = localStorage.getItem('dimerc_rec_esperado'); if (e) document.getElementById('rec-esperado').value = e; } catch(e) {}
   const r0 = recAbierta(recLoad()); if (r0) recTipo = r0.tipo;
   renderRec();
 }
@@ -8067,18 +8088,41 @@ function recSetTipo(t) {
   const i = document.getElementById('rec-pallet'); if (i) i.focus();
 }
 function recError(msg) { const e = document.getElementById('rec-err'); e.textContent = msg || ''; e.style.display = msg ? 'block' : 'none'; }
+function recEsperado() { const v = parseInt(document.getElementById('rec-esperado').value, 10); return v > 0 ? v : 32; }
+function recGuardarEsperado() { try { localStorage.setItem('dimerc_rec_esperado', String(recEsperado())); } catch(e) {} }
+let recPendiente = null, recAvisoDif = false;
 function recAgregar() {
   const inp = document.getElementById('rec-pallet'), cod = (inp.value || '').trim();
   recError('');
   if (!recTipo) { recError('Elige primero el tipo de recepción (Traslado interno o Proveedor).'); return; }
   if (!cod) { recError('Ingresa o escanea el N° de pallet.'); inp.focus(); return; }
+  const r = recAbierta(recLoad());
+  if (r && r.pallets.some(p => p.cod === cod)) { recError('El pallet ' + cod + ' ya está ticketeado en esta recepción.'); inp.select(); return; }
+  recPendiente = cod; recAvisoDif = false;
+  const esp = recEsperado();
+  document.getElementById('rec-conf-cod').textContent = cod;
+  document.getElementById('rec-conf-esp').textContent = esp;
+  document.getElementById('rec-conf-msg').textContent = '';
+  const dig = document.getElementById('rec-conf-dig'); dig.value = esp;
+  document.getElementById('rec-confirm').style.display = 'flex';
+  setTimeout(function() { dig.focus(); dig.select(); }, 30);
+}
+function recCerrarConfirm() {
+  document.getElementById('rec-confirm').style.display = 'none'; recPendiente = null;
+  const i = document.getElementById('rec-pallet'); i.value = ''; i.focus();
+}
+function recGrabar() {
+  if (!recPendiente) return;
+  const esp = recEsperado(), recv = parseInt(document.getElementById('rec-conf-dig').value, 10);
+  const msg = document.getElementById('rec-conf-msg');
+  if (!(recv >= 0)) { msg.textContent = 'Digita la cantidad de bultos.'; return; }
+  if (recv !== esp && !recAvisoDif) { recAvisoDif = true; msg.textContent = '⚠️ Distinta a ' + esp + ' (diferencia ' + (recv - esp) + '). Pulsa Grabar otra vez para confirmar.'; return; }
   const a = recLoad(); let r = recAbierta(a);
   if (!r) { r = { id: Date.now(), fecha: recFecha(), tipo: recTipo, pallets: [], cerrada: false }; a.push(r); }
-  if (r.pallets.some(p => p.cod === cod)) { recError('El pallet ' + cod + ' ya está ticketeado en esta recepción.'); inp.select(); return; }
   r.fecha = recFecha(); r.tipo = recTipo;
-  r.pallets.push({ cod: cod, ts: Date.now(), user: recUser() });
+  r.pallets.push({ cod: recPendiente, ts: Date.now(), user: recUser(), esp: esp, rec: recv });
   recSave(a);
-  inp.value = ''; renderRec(); inp.focus();
+  recCerrarConfirm(); renderRec();
 }
 function recBorrar(i) {
   const a = recLoad(), r = recAbierta(a); if (!r || !r.pallets[i]) return;
@@ -8102,28 +8146,30 @@ function renderRec() {
   const tr = document.getElementById('rec-tipo-traslado'), pr = document.getElementById('rec-tipo-proveedor');
   tr.classList.toggle('active', recTipo === 'Traslado interno'); pr.classList.toggle('active', recTipo === 'Proveedor');
   const n = r ? r.pallets.length : 0;
-  document.getElementById('rec-lista-titulo').textContent = 'Pallets ticketeados: ' + n + (r ? ' · ' + r.tipo : '');
+  const totB = r ? r.pallets.reduce((t, p) => t + (p.rec != null ? p.rec : 0), 0) : 0;
+  document.getElementById('rec-lista-titulo').textContent = 'Pallets ticketeados: ' + n + (r ? ' · ' + totB + ' bultos · ' + r.tipo : '');
   const lista = document.getElementById('rec-lista');
   lista.innerHTML = n ? r.pallets.map((p, i) => `<div style="display:flex;align-items:center;gap:8px;background:#0d1117;border:1px solid #30363d;border-radius:8px;padding:8px 10px">
       <b style="min-width:26px;color:#8b949e">${i + 1}</b><span style="flex:1;font-weight:700;word-break:break-all">${recEsc(p.cod)}</span>
+      <span style="font-weight:700;${p.rec != null && p.rec !== p.esp ? 'color:#f85149' : 'color:#3fb950'}">${p.rec != null ? p.rec : '—'} bultos</span>
       <span style="font-size:11px;color:#8b949e">${recHora(p.ts)} · ${recEsc(p.user)}</span>
       <button type="button" class="mod-back-btn" style="padding:4px 8px" onclick="recBorrar(${i})" title="Borrar">🗑️</button></div>`).join('')
     : '<div style="font-size:12px;color:#8b949e">Aún no hay pallets ticketeados.</div>';
   const cerr = a.filter(x => x.cerrada && x.fecha === f);
   document.getElementById('rec-historial').innerHTML = cerr.length ? cerr.map(x => `<details style="background:#0d1117;border:1px solid #30363d;border-radius:8px;padding:8px 10px">
-      <summary style="cursor:pointer;font-weight:700">${recEsc(x.tipo)} · ${x.pallets.length} pallets · cerrada ${recHora(x.cierre)} · ${recEsc(x.cierreUser || '')}</summary>
-      <div style="margin-top:8px;font-size:12px;display:flex;flex-direction:column;gap:4px">${x.pallets.map((p, i) => `<div>${i + 1}. <b>${recEsc(p.cod)}</b> <span style="color:#8b949e">${recHora(p.ts)} · ${recEsc(p.user)}</span></div>`).join('')}</div></details>`).join('')
+      <summary style="cursor:pointer;font-weight:700">${recEsc(x.tipo)} · ${x.pallets.length} pallets · ${x.pallets.reduce((t, p) => t + (p.rec != null ? p.rec : 0), 0)} bultos · cerrada ${recHora(x.cierre)} · ${recEsc(x.cierreUser || '')}</summary>
+      <div style="margin-top:8px;font-size:12px;display:flex;flex-direction:column;gap:4px">${x.pallets.map((p, i) => `<div>${i + 1}. <b>${recEsc(p.cod)}</b> · ${p.rec != null ? p.rec : '—'} bultos${p.rec != null && p.rec !== p.esp ? ' <span style="color:#f85149">(esperado ' + p.esp + ')</span>' : ''} <span style="color:#8b949e">${recHora(p.ts)} · ${recEsc(p.user)}</span></div>`).join('')}</div></details>`).join('')
     : '<div style="font-size:12px;color:#8b949e">No hay recepciones cerradas en esta fecha.</div>';
 }
 function recFilasDia() {
   const f = recFecha(), rows = [];
-  recLoad().filter(x => x.fecha === f).forEach((x, k) => x.pallets.forEach((p, i) => rows.push({ Fecha: x.fecha, Tipo: x.tipo, Estado: x.cerrada ? 'Cerrada' : 'Abierta', 'N°': i + 1, Pallet: p.cod, Hora: recHora(p.ts), Usuario: p.user })));
+  recLoad().filter(x => x.fecha === f).forEach((x, k) => x.pallets.forEach((p, i) => rows.push({ Fecha: x.fecha, Tipo: x.tipo, Estado: x.cerrada ? 'Cerrada' : 'Abierta', 'N°': i + 1, Pallet: p.cod, Esperado: p.esp != null ? p.esp : '', Recibido: p.rec != null ? p.rec : '', Diferencia: p.rec != null && p.esp != null ? p.rec - p.esp : '', Hora: recHora(p.ts), Usuario: p.user })));
   return rows;
 }
 function exportRecExcel() {
   const rows = recFilasDia(); if (!rows.length) { alert('No hay recepciones para exportar en esta fecha.'); return; }
   const ws = XLSX.utils.json_to_sheet(rows);
-  XLSX.utils.sheet_add_aoa(ws, [['Total pallets: ' + rows.length], ['By: Vxniel']], { origin: `A${rows.length + 3}` });
+  XLSX.utils.sheet_add_aoa(ws, [['Total pallets: ' + rows.length + ' · Total bultos: ' + rows.reduce((t, r) => t + (r.Recibido || 0), 0)], ['By: Vxniel']], { origin: `A${rows.length + 3}` });
   const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Recepcion');
   XLSX.writeFile(wb, `Recepcion(${recFecha()}).xlsx`);
 }
@@ -8131,8 +8177,8 @@ function exportRecPDF() {
   const rows = recFilasDia(); if (!rows.length) { alert('No hay recepciones para exportar en esta fecha.'); return; }
   const { jsPDF } = window.jspdf, doc = new jsPDF({ orientation: 'portrait', unit: 'pt', format: 'a4' });
   doc.setFontSize(14); doc.text(`Recepción — ${recFecha()}`, 40, 40);
-  doc.autoTable({ startY: 60, head: [['Tipo', 'Estado', 'N°', 'Pallet', 'Hora', 'Usuario']], body: rows.map(r => [r.Tipo, r.Estado, r['N°'], r.Pallet, r.Hora, r.Usuario]), styles: { fontSize: 9 }, headStyles: { fillColor: [35,134,54] } });
-  doc.setFontSize(10); doc.text('Total pallets: ' + rows.length, 40, doc.lastAutoTable.finalY + 20);
+  doc.autoTable({ startY: 60, head: [['Tipo', 'Estado', 'N°', 'Pallet', 'Esp.', 'Rec.', 'Dif.', 'Hora', 'Usuario']], body: rows.map(r => [r.Tipo, r.Estado, r['N°'], r.Pallet, r.Esperado, r.Recibido, r.Diferencia, r.Hora, r.Usuario]), styles: { fontSize: 9 }, headStyles: { fillColor: [35,134,54] } });
+  doc.setFontSize(10); doc.text('Total pallets: ' + rows.length + ' · Total bultos: ' + rows.reduce((t, r) => t + (r.Recibido || 0), 0), 40, doc.lastAutoTable.finalY + 20);
   doc.setFontSize(9); doc.text('By: Vxniel', 40, doc.internal.pageSize.getHeight() - 20);
   doc.save(`Recepcion(${recFecha()}).pdf`);
 }
