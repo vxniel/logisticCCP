@@ -3619,6 +3619,20 @@ function nuevoProductoSave() {
       <div id="rec-historial" style="display:flex;flex-direction:column;gap:8px;margin-top:10px"></div>
     </div>
 
+    <div id="rec-enlace" style="display:none;position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.75);align-items:center;justify-content:center;padding:12px">
+      <div style="background:#161b22;border:2px solid #d29922;border-radius:12px;padding:14px;width:100%;max-width:360px">
+        <div style="font-weight:800;margin-bottom:6px">🔗 Enlazar producto del rótulo</div>
+        <div style="font-size:12px;color:#8b949e">Código del proveedor (rótulo): <b id="rec-enl-prod" style="color:#fff"></b><br>Se pide una sola vez; después el sistema lo reconoce solo.</div>
+        <div class="mod-step-desc" style="margin:10px 0 6px">Código interno Dimerc</div>
+        <div class="sbox"><span class="sico">🟦</span><input id="rec-enl-cod" type="text" inputmode="numeric" placeholder="Ej: 401391" onkeydown="if(event.key==='Enter'||event.keyCode===13){event.preventDefault();recEnlazar();}"/></div>
+        <div id="rec-enl-msg" style="font-size:12px;margin-top:8px;min-height:16px;color:#f85149"></div>
+        <div style="display:flex;gap:8px;margin-top:10px">
+          <button type="button" class="mod-back-btn" style="flex:1" onclick="recCerrarEnlace()">↩ Cerrar</button>
+          <button type="button" class="mod-confirm-btn" style="flex:1;margin:0" onclick="recEnlazar()">🔗 Enlazar y grabar</button>
+        </div>
+      </div>
+    </div>
+
     <div id="rec-confirm" style="display:none;position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.75);align-items:center;justify-content:center;padding:12px">
       <div style="background:#161b22;border:2px solid #1f6feb;border-radius:12px;padding:14px;width:100%;max-width:360px">
         <div style="font-size:11px;color:#8b949e">Pallet N°</div>
@@ -8087,10 +8101,50 @@ function recSetTipo(t) {
   renderRec();
   const i = document.getElementById('rec-pallet'); if (i) i.focus();
 }
-function recError(msg) { const e = document.getElementById('rec-err'); e.textContent = msg || ''; e.style.display = msg ? 'block' : 'none'; }
+function recError(msg) { const e = document.getElementById('rec-err'); e.style.color = '#f85149'; e.textContent = msg || ''; e.style.display = msg ? 'block' : 'none'; }
 function recEsperado() { const v = parseInt(document.getElementById('rec-esperado').value, 10); return v > 0 ? v : 32; }
 function recGuardarEsperado() { try { localStorage.setItem('dimerc_rec_esperado', String(recEsperado())); } catch(e) {} }
 let recPendiente = null, recAvisoDif = false;
+// Rótulo Suzano: código de barras largo de 26 dígitos = 9 producto + 7 pedido + 2 ítem + 4 volumen + 4 peso neto (kg). Identifica un pallet CERRADO (completo).
+function recParseSuz(c) {
+  if (!/^[0-9]{26}$/.test(c)) return null;
+  return { prod: '0' + c.slice(0, 9), pedido: c.slice(9, 16), item: c.slice(16, 18), vol: parseInt(c.slice(18, 22), 10), peso: parseInt(c.slice(22, 26), 10) };
+}
+function recEnlaces() { try { return JSON.parse(localStorage.getItem('dimerc_rec_enlaces') || '{}') || {}; } catch(e) { return {}; } }
+function recProdApp(cod) { try { return getDedupedData().find(d => String(d.cod) === String(cod)) || null; } catch(e) { return null; } }
+function recInfo(msg, ok) { const e = document.getElementById('rec-err'); e.textContent = msg || ''; e.style.color = ok ? '#3fb950' : '#f85149'; e.style.display = msg ? 'block' : 'none'; }
+let recSuzPend = null;
+function recIngresarCerrado(sz, cod) {
+  const app = recEnlaces()[sz.prod];
+  if (!app) {
+    recSuzPend = { sz: sz, cod: cod };
+    document.getElementById('rec-enl-prod').textContent = sz.prod;
+    document.getElementById('rec-enl-cod').value = ''; document.getElementById('rec-enl-msg').textContent = '';
+    document.getElementById('rec-enlace').style.display = 'flex';
+    setTimeout(function() { document.getElementById('rec-enl-cod').focus(); }, 30);
+    return;
+  }
+  recGrabarCerrado(sz, cod, app);
+}
+function recCerrarEnlace() { document.getElementById('rec-enlace').style.display = 'none'; recSuzPend = null; const i = document.getElementById('rec-pallet'); i.value = ''; i.focus(); }
+function recEnlazar() {
+  if (!recSuzPend) return;
+  const cod = (document.getElementById('rec-enl-cod').value || '').trim().replace(/^0+/, ''), msg = document.getElementById('rec-enl-msg');
+  if (!cod) { msg.textContent = 'Ingresa el código interno.'; return; }
+  const d = recProdApp(cod); if (!d) { msg.textContent = 'El código ' + cod + ' no existe en la app.'; return; }
+  const en = recEnlaces(); en[recSuzPend.sz.prod] = cod; try { localStorage.setItem('dimerc_rec_enlaces', JSON.stringify(en)); } catch(e) {}
+  const pe = recSuzPend; recSuzPend = null; document.getElementById('rec-enlace').style.display = 'none';
+  recGrabarCerrado(pe.sz, pe.cod, cod);
+}
+function recGrabarCerrado(sz, cod, app) {
+  const a = recLoad(); let r = recAbierta(a); const esp = recEsperado(), d = recProdApp(app);
+  if (!r) { r = { id: Date.now(), fecha: recFecha(), tipo: recTipo, pallets: [], cerrada: false }; a.push(r); }
+  r.fecha = recFecha(); r.tipo = recTipo;
+  r.pallets.push({ cod: cod, ts: Date.now(), user: recUser(), esp: esp, rec: esp, cerrado: 1, prod: sz.prod, app: app, desc: d ? d.desc : '', pedido: sz.pedido, item: sz.item, vol: sz.vol, peso: sz.peso });
+  recSave(a);
+  const i = document.getElementById('rec-pallet'); i.value = ''; renderRec(); i.focus();
+  recInfo('✅ Pallet cerrado: ' + (d ? d.desc : app) + ' (' + app + ') · ' + esp + ' bultos', true);
+}
 function recAgregar() {
   const inp = document.getElementById('rec-pallet'), cod = (inp.value || '').trim();
   recError('');
@@ -8098,6 +8152,7 @@ function recAgregar() {
   if (!cod) { recError('Ingresa o escanea el N° de pallet.'); inp.focus(); return; }
   const r = recAbierta(recLoad());
   if (r && r.pallets.some(p => p.cod === cod)) { recError('El pallet ' + cod + ' ya está ticketeado en esta recepción.'); inp.select(); return; }
+  const sz = recParseSuz(cod); if (sz) { recIngresarCerrado(sz, cod); return; }
   recPendiente = cod; recAvisoDif = false;
   const esp = recEsperado();
   document.getElementById('rec-conf-cod').textContent = cod;
@@ -8150,7 +8205,7 @@ function renderRec() {
   document.getElementById('rec-lista-titulo').textContent = 'Pallets ticketeados: ' + n + (r ? ' · ' + totB + ' bultos · ' + r.tipo : '');
   const lista = document.getElementById('rec-lista');
   lista.innerHTML = n ? r.pallets.map((p, i) => `<div style="display:flex;align-items:center;gap:8px;background:#0d1117;border:1px solid #30363d;border-radius:8px;padding:8px 10px">
-      <b style="min-width:26px;color:#8b949e">${i + 1}</b><span style="flex:1;font-weight:700;word-break:break-all">${recEsc(p.cod)}</span>
+      <b style="min-width:26px;color:#8b949e">${i + 1}</b><span style="flex:1;font-weight:700;word-break:break-all">${p.cerrado ? '🔒 ' + recEsc(p.desc || p.app) : recEsc(p.cod)}${p.cerrado ? '<div style="font-size:10px;color:#8b949e;font-weight:400">' + recEsc(p.app) + ' · pedido ' + recEsc(p.pedido) + '-' + recEsc(p.item) + ' · ' + p.peso + ' kg · vol ' + p.vol + '</div>' : ''}</span>
       <span style="font-weight:700;${p.rec != null && p.rec !== p.esp ? 'color:#f85149' : 'color:#3fb950'}">${p.rec != null ? p.rec : '—'} bultos</span>
       <span style="font-size:11px;color:#8b949e">${recHora(p.ts)} · ${recEsc(p.user)}</span>
       <button type="button" class="mod-back-btn" style="padding:4px 8px" onclick="recBorrar(${i})" title="Borrar">🗑️</button></div>`).join('')
@@ -8158,12 +8213,12 @@ function renderRec() {
   const cerr = a.filter(x => x.cerrada && x.fecha === f);
   document.getElementById('rec-historial').innerHTML = cerr.length ? cerr.map(x => `<details style="background:#0d1117;border:1px solid #30363d;border-radius:8px;padding:8px 10px">
       <summary style="cursor:pointer;font-weight:700">${recEsc(x.tipo)} · ${x.pallets.length} pallets · ${x.pallets.reduce((t, p) => t + (p.rec != null ? p.rec : 0), 0)} bultos · cerrada ${recHora(x.cierre)} · ${recEsc(x.cierreUser || '')}</summary>
-      <div style="margin-top:8px;font-size:12px;display:flex;flex-direction:column;gap:4px">${x.pallets.map((p, i) => `<div>${i + 1}. <b>${recEsc(p.cod)}</b> · ${p.rec != null ? p.rec : '—'} bultos${p.rec != null && p.rec !== p.esp ? ' <span style="color:#f85149">(esperado ' + p.esp + ')</span>' : ''} <span style="color:#8b949e">${recHora(p.ts)} · ${recEsc(p.user)}</span></div>`).join('')}</div></details>`).join('')
+      <div style="margin-top:8px;font-size:12px;display:flex;flex-direction:column;gap:4px">${x.pallets.map((p, i) => `<div>${i + 1}. <b>${p.cerrado ? '🔒 ' + recEsc(p.desc || p.app) : recEsc(p.cod)}</b> · ${p.rec != null ? p.rec : '—'} bultos${p.rec != null && p.rec !== p.esp ? ' <span style="color:#f85149">(esperado ' + p.esp + ')</span>' : ''} <span style="color:#8b949e">${recHora(p.ts)} · ${recEsc(p.user)}</span></div>`).join('')}</div></details>`).join('')
     : '<div style="font-size:12px;color:#8b949e">No hay recepciones cerradas en esta fecha.</div>';
 }
 function recFilasDia() {
   const f = recFecha(), rows = [];
-  recLoad().filter(x => x.fecha === f).forEach((x, k) => x.pallets.forEach((p, i) => rows.push({ Fecha: x.fecha, Tipo: x.tipo, Estado: x.cerrada ? 'Cerrada' : 'Abierta', 'N°': i + 1, Pallet: p.cod, Esperado: p.esp != null ? p.esp : '', Recibido: p.rec != null ? p.rec : '', Diferencia: p.rec != null && p.esp != null ? p.rec - p.esp : '', Hora: recHora(p.ts), Usuario: p.user })));
+  recLoad().filter(x => x.fecha === f).forEach((x, k) => x.pallets.forEach((p, i) => rows.push({ Fecha: x.fecha, Tipo: x.tipo, Estado: x.cerrada ? 'Cerrada' : 'Abierta', 'N°': i + 1, Pallet: p.cod, Cerrado: p.cerrado ? 'Sí' : 'No', Producto: p.app || '', 'Descripción': p.desc || '', Pedido: p.pedido ? p.pedido + '-' + p.item : '', 'Peso kg': p.peso != null ? p.peso : '', Esperado: p.esp != null ? p.esp : '', Recibido: p.rec != null ? p.rec : '', Diferencia: p.rec != null && p.esp != null ? p.rec - p.esp : '', Hora: recHora(p.ts), Usuario: p.user })));
   return rows;
 }
 function exportRecExcel() {
@@ -8175,9 +8230,9 @@ function exportRecExcel() {
 }
 function exportRecPDF() {
   const rows = recFilasDia(); if (!rows.length) { alert('No hay recepciones para exportar en esta fecha.'); return; }
-  const { jsPDF } = window.jspdf, doc = new jsPDF({ orientation: 'portrait', unit: 'pt', format: 'a4' });
+  const { jsPDF } = window.jspdf, doc = new jsPDF({ orientation: 'landscape', unit: 'pt', format: 'a4' });
   doc.setFontSize(14); doc.text(`Recepción — ${recFecha()}`, 40, 40);
-  doc.autoTable({ startY: 60, head: [['Tipo', 'Estado', 'N°', 'Pallet', 'Esp.', 'Rec.', 'Dif.', 'Hora', 'Usuario']], body: rows.map(r => [r.Tipo, r.Estado, r['N°'], r.Pallet, r.Esperado, r.Recibido, r.Diferencia, r.Hora, r.Usuario]), styles: { fontSize: 9 }, headStyles: { fillColor: [35,134,54] } });
+  doc.autoTable({ startY: 60, head: [['Tipo', 'Estado', 'N°', 'Pallet', 'Producto', 'Peso kg', 'Esp.', 'Rec.', 'Dif.', 'Hora', 'Usuario']], body: rows.map(r => [r.Tipo, r.Estado, r['N°'], r.Pallet, r.Producto ? r.Producto + ' ' + r['Descripción'] : '', r['Peso kg'], r.Esperado, r.Recibido, r.Diferencia, r.Hora, r.Usuario]), styles: { fontSize: 9 }, headStyles: { fillColor: [35,134,54] } });
   doc.setFontSize(10); doc.text('Total pallets: ' + rows.length + ' · Total bultos: ' + rows.reduce((t, r) => t + (r.Recibido || 0), 0), 40, doc.lastAutoTable.finalY + 20);
   doc.setFontSize(9); doc.text('By: Vxniel', 40, doc.internal.pageSize.getHeight() - 20);
   doc.save(`Recepcion(${recFecha()}).pdf`);
