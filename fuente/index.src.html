@@ -3401,6 +3401,18 @@ function nuevoProductoSave() {
         <div id="plan-err" style="font-size:12px;color:#f85149;margin-top:6px;display:none"></div>
       </div>
       <div class="mod-card">
+        <div class="mod-step-label">🔄 Funciones del mes (según rotación)</div>
+        <div class="mod-step-desc">Las funciones se reparten entre las 4 personas de la rotación y cambian cada mes junto con la zona.</div>
+        <div style="display:flex;align-items:center;margin-top:10px">
+          <button type="button" class="mod-back-btn" onclick="planMesNav(-1)">‹</button>
+          <div id="plan-mes-titulo" style="flex:1;text-align:center;font-weight:700;font-size:13px;text-transform:capitalize"></div>
+          <button type="button" class="mod-back-btn" onclick="planMesNav(1)">›</button>
+        </div>
+        <div id="plan-mes-reparto" style="margin-top:10px"></div>
+        <button class="mod-confirm-btn" style="margin-top:10px" onclick="planGenerarMes()">📅 Generar plan del mes (lun–vie)</button>
+        <div id="plan-mes-msg" style="font-size:12px;margin-top:6px;display:none"></div>
+      </div>
+      <div class="mod-card">
         <div class="mod-step-label" id="plan-lista-titulo">Personal del día</div>
         <div id="plan-lista" style="margin-top:10px"></div>
         <div style="display:flex;margin-top:12px;flex-wrap:wrap">
@@ -8221,7 +8233,7 @@ function planModo(m) {
   document.getElementById('plan-btn-stock').classList.toggle('active', m === 'stock');
   document.getElementById('plan-btn-personal').classList.toggle('active', m === 'personal');
   document.getElementById('plan-btn-tareas').classList.toggle('active', m === 'tareas');
-  if (m === 'personal') renderPlanPersonal(); else if (m === 'tareas') renderPlanTareas(); else renderPlanSM();
+  if (m === 'personal') { renderPlanMes(); renderPlanPersonal(); } else if (m === 'tareas') renderPlanTareas(); else renderPlanSM();
 }
 function planFecha() { return document.getElementById('plan-date').value; }
 function planSecSel() { return Array.prototype.slice.call(document.querySelectorAll('#plan-sec input:checked')).map(c => c.value); }
@@ -8271,6 +8283,39 @@ function planExportPersonal() {
   XLSX.utils.sheet_add_aoa(ws, [['By: Vxniel']], { origin: 'A' + (a.length + 3) });
   const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Personal');
   XLSX.writeFile(wb, 'Planificacion-personal(' + f + ').xlsx');
+}
+// ── Reparto mensual de funciones según la rotación de zonas ──
+// 9 puestos (armado de caja = 2 personas) repartidos por zona; al rotar las personas de zona cada mes, rotan también las funciones.
+const PLAN_FUNC_ZONA = {
+  F:  ['Reposición: Líquidos', 'Armado de caja (Zona Zero)', 'Stock máximo en picking'],
+  FV: ['Reposición: Zona Zero', 'Armado de caja (Zona Zero)'],
+  PB: ['Reposición: Galletas', 'Limpieza (cartones y zona)'],
+  VA: ['Reposición: Pallet resmas (sin caja)', 'Responsable de piso']
+};
+let planMesKey = null;
+function planMesAct() { if (!planMesKey) planMesKey = planISO(new Date()).slice(0, 7); return planMesKey; }
+function planMesNav(n) { const p = planMesAct().split('-'), d = new Date(+p[0], +p[1] - 1 + n, 1); planMesKey = d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2); renderPlanMes(); }
+function planRepartoMes(mk) {
+  const rot = getRotacionData(), asign = rot[mk] || calcularRotacionSugerida(mk), r = [];
+  ROTACION_ZONA_ORDEN.forEach(z => r.push({ zona: z, persona: asign[z], funciones: PLAN_FUNC_ZONA[z] }));
+  return r;
+}
+function renderPlanMes() {
+  const mk = planMesAct(), p = mk.split('-'), box = document.getElementById('plan-mes-reparto'); if (!box) return;
+  document.getElementById('plan-mes-titulo').textContent = new Date(+p[0], +p[1] - 1, 1).toLocaleDateString('es-CL', { month: 'long', year: 'numeric' });
+  const m = document.getElementById('plan-mes-msg'); m.style.display = 'none';
+  box.innerHTML = planRepartoMes(mk).map(x => `<div style="background:#0d1117;border:1px solid #30363d;border-radius:8px;padding:8px 10px;margin-bottom:6px;font-size:12px"><b style="color:#58a6ff">${recEsc(x.persona)}</b> <span style="color:#8b949e">· Zona ${x.zona === 'VA' ? 'Va' : x.zona} · ${x.funciones.length + 1} funciones</span><br>🛒 Picking${x.funciones.map(f => '<br>• ' + recEsc(f)).join('')}</div>`).join('');
+}
+function planGenerarMes() {
+  const mk = planMesAct(), p = mk.split('-'), y = +p[0], mo = +p[1], m = document.getElementById('plan-mes-msg');
+  const rep = planRepartoMes(mk), dias = [];
+  for (let d = 1; d <= 31; d++) { const dt = new Date(y, mo - 1, d); if (dt.getMonth() !== mo - 1) break; const w = dt.getDay(); if (w >= 1 && w <= 5) dias.push(planISO(dt)); }
+  const a = planLoad(PLP_KEY), previos = a.filter(x => x.fecha.slice(0, 7) === mk).length;
+  if (!confirm('¿Generar el plan de ' + document.getElementById('plan-mes-titulo').textContent + ' (' + dias.length + ' días hábiles × ' + rep.length + ' personas)?' + (previos ? '\nSe reemplazarán las ' + previos + ' asignaciones que ya existen en ese mes.' : ''))) return;
+  const resto = a.filter(x => x.fecha.slice(0, 7) !== mk);
+  dias.forEach(f => rep.forEach(x => resto.push({ id: Date.now() + Math.floor(Math.random() * 1e9), fecha: f, persona: x.persona, tarea: 'Picking', sec: x.funciones.slice(), nota: '' })));
+  planSave(PLP_KEY, resto); renderPlanPersonal();
+  m.style.color = '#3fb950'; m.textContent = '✅ Plan generado: ' + dias.length + ' días hábiles. Si hay feriados o ausencias, bórralos o cámbialos en la lista del día.'; m.style.display = 'block';
 }
 // ── Stock máximo en picking por producto ──
 const PSM_KEY = 'dimerc_stock_max';
