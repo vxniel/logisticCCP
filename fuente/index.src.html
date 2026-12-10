@@ -8272,11 +8272,29 @@ function recBorrar(i) {
 function recCerrar() {
   const a = recLoad(), r = recAbierta(a);
   if (!r || !r.pallets.length) { recError('No hay pallets ticketeados para guardar.'); return; }
-  if (!confirm('¿Guardar y cerrar la recepción (' + r.tipo + ', ' + r.pallets.length + ' pallets)? Después no se podrá editar.')) return;
+  if (!confirm('¿Guardar y cerrar la recepción (' + r.tipo + ', ' + r.pallets.length + ' pallets)? Podrás reabrirla desde "Recepciones cerradas" si hay que corregirla.')) return;
   r.cerrada = true; r.cierre = Date.now(); r.cierreUser = recUser();
   recSave(a); recTipo = ''; recError('');
   try { (window.showToast || function(){})('✅ Recepción guardada y cerrada'); } catch(e) {}
   renderRec();
+}
+function recReabrir(id) {
+  const a = recLoad(), x = a.filter(r => r.id === id)[0]; if (!x) return;
+  const ab = recAbierta(a);
+  if (ab && ab.pallets.length) { recError('Hay una recepción en curso. Guárdala y ciérrala antes de editar otra.'); window.scrollTo(0, 0); return; }
+  if (!confirm('¿Reabrir esta recepción (' + x.tipo + ', ' + x.pallets.length + ' pallets) para editarla?\nDespués tendrás que volver a guardarla y cerrarla.')) return;
+  if (ab) a.splice(a.indexOf(ab), 1);
+  x.cerrada = false; delete x.cierre; delete x.cierreUser;
+  recSave(a); recTipo = x.tipo; document.getElementById('rec-date-select').value = x.fecha;
+  recError(''); renderRec(); recInfo('✏️ Recepción reabierta: puedes agregar, borrar o cambiar la cantidad de pallets. Al terminar, Guardar y cerrar.', true);
+  try { document.getElementById('rec-pallet').scrollIntoView(); document.getElementById('rec-pallet').focus(); } catch(e) {}
+}
+function recEliminar(id) {
+  const a = recLoad(), x = a.filter(r => r.id === id)[0]; if (!x) return;
+  const tb = x.pallets.reduce((t, p) => t + (p.rec != null ? p.rec : 0), 0);
+  if (!confirm('¿ELIMINAR la recepción ' + x.tipo + ' (' + x.pallets.length + ' pallets, ' + tb + ' bultos)?\nEsta acción no se puede deshacer.')) return;
+  a.splice(a.indexOf(x), 1); recSave(a); renderRec();
+  try { (window.showToast || function(){})('🗑️ Recepción eliminada'); } catch(e) {}
 }
 function renderRec() {
   renderRecEnlaces();
@@ -8297,6 +8315,7 @@ function renderRec() {
   const cerr = a.filter(x => x.cerrada && x.fecha === f);
   document.getElementById('rec-historial').innerHTML = cerr.length ? cerr.map(x => `<details style="background:#0d1117;border:1px solid #30363d;border-radius:8px;padding:8px 10px">
       <summary style="cursor:pointer;font-weight:700">${recEsc(x.tipo)} · ${x.pallets.length} pallets · ${x.pallets.reduce((t, p) => t + (p.rec != null ? p.rec : 0), 0)} bultos · cerrada ${recHora(x.cierre)} · ${recEsc(x.cierreUser || '')}</summary>
+      <div style="display:flex;margin-top:8px"><button type="button" class="mod-back-btn" style="flex:1;margin-right:8px" onclick="recReabrir(${x.id})">✏️ Editar</button><button type="button" class="mod-back-btn" style="flex:1" onclick="recEliminar(${x.id})">🗑️ Eliminar</button></div>
       <div style="margin-top:8px;font-size:12px;display:flex;flex-direction:column;gap:4px">${x.pallets.map((p, i) => `<div>${i + 1}. <b>${p.cerrado ? '🔒 ' + recEsc(p.desc || p.app) : recEsc(p.cod)}</b> · ${p.rec != null ? p.rec : '—'} bultos${p.rec != null && p.rec !== p.esp ? ' <span style="color:#f85149">(esperado ' + p.esp + ')</span>' : ''} <span style="color:#8b949e">${recHora(p.ts)} · ${recEsc(p.user)}</span></div>`).join('')}</div></details>`).join('')
     : '<div style="font-size:12px;color:#8b949e">No hay recepciones cerradas en esta fecha.</div>';
 }
