@@ -261,6 +261,17 @@
     if (msgEst) { info.innerHTML = '<b>' + msgEst + '</b>'; return; }
     info.innerHTML = sig ? ('<b>' + (tot - pend.length + 1) + '/' + tot + '</b> ' + sig.ub + ' · ' + sig.cod + (cfg.min ? ' · ' : '<br>') + '<span style="opacity:.75">' + (descDe(sig) || '').substr(0, cfg.min ? 60 : 38) + '</span>') : (tot ? '✔ Zona ' + cfg.zona + ' lista (' + tot + ')' : 'Sin filas para ' + cfg.zona + ' (' + items.length + ' en pantalla)');
   }
+  // ---- Pantalla completa (oculta la barra de URL). El navegador la exige con un toque: si estaba activada, se reactiva al primer toque tras recargar ----
+  function fsEl() { return document.fullscreenElement || document.webkitFullscreenElement || document.mozFullScreenElement || null; }
+  function fsOn() { var d = document.documentElement, f = d.requestFullscreen || d.webkitRequestFullscreen || d.webkitRequestFullScreen || d.mozRequestFullScreen || d.msRequestFullscreen; if (f) { try { f.call(d); } catch (e) {} } }
+  function fsOff() { var f = document.exitFullscreen || document.webkitExitFullscreen || document.webkitCancelFullScreen || document.mozCancelFullScreen; if (f) { try { f.call(document); } catch (e) {} } }
+  function fsPintar() { var q = document.querySelectorAll('[data-f]'), i; for (i = 0; i < q.length; i++) { q[i].style.background = fsEl() ? '#16a34a' : '#374151'; } }
+  try {
+    document.addEventListener('touchend', function () { if (cfg.fs && !fsEl()) fsOn(); }, true);
+    document.addEventListener('click', function () { if (cfg.fs && !fsEl()) fsOn(); }, true);
+    var fch = function () { if (!fsEl()) { cfg.fs = false; cfgSet(cfg); } fsPintar(); };
+    document.addEventListener('fullscreenchange', fch); document.addEventListener('webkitfullscreenchange', fch);
+  } catch (e) {}
   function bt(t, a, z) { var b = document.createElement('button'); b.type = 'button'; b.textContent = t; if (z) b.setAttribute('data-z', z); if (a === 'auto') b.setAttribute('data-a', '1'); b.style.cssText = 'margin:0 2px;padding:6px 8px;border:0;border-radius:6px;color:#fff;font:bold 13px Arial;background:#374151'; return b; }
   function montar() {
     barra = document.createElement('div'); barra.id = 'pk-barra';
@@ -273,6 +284,7 @@
     b = bt('↺'); b.title = 'Reiniciar lista'; b.onclick = function () { hechos = {}; ultCod = ''; pintar(); }; barra.appendChild(b);
     b = bt('↕'); b.title = 'Orden: lista / ubicación'; b.onclick = function () { cfg.orden = cfg.orden === 'lista' ? 'ubic' : 'lista'; cfgSet(cfg); ultCod = ''; alert('Orden: ' + (cfg.orden === 'lista' ? 'como sale en la lista (arriba→abajo)' : 'por ubicación (A→Z)')); pintar(); }; barra.appendChild(b);
     b = bt('↑ Asc'); b.setAttribute('data-d', '1'); b.title = 'Sentido del picking: ascendente / descendente'; b.onclick = function () { cfg.dir = cfg.dir === 'desc' ? 'asc' : 'desc'; cfgSet(cfg); ultCod = ''; estVisto = false; pintar(); }; barra.appendChild(b);
+    b = bt('⛶'); b.setAttribute('data-f', '1'); b.title = 'Pantalla completa (oculta la URL)'; b.onclick = function () { if (fsEl()) { cfg.fs = false; cfgSet(cfg); fsOff(); } else { cfg.fs = true; cfgSet(cfg); fsOn(); } setTimeout(fsPintar, 400); }; barra.appendChild(b);
     b = bt('🎯'); b.title = 'Mi zona de la rotación primero'; b.setAttribute('data-m', '1'); b.onclick = function () { cfg.modo = 'auto'; cfgSet(cfg); estVisto = false; ultCod = ''; pintar(); }; barra.appendChild(b);
     b = bt('👤'); b.title = '¿Quién eres?'; b.onclick = function () { var t = 'Elige quién eres (número):\n', i, v; for (i = 0; i < NOMBRES.length; i++) { t += (i + 1) + ') ' + NOMBRES[i] + '\n'; } t += 'Actual: ' + (cfg.yo || '—') + (miZona() ? ' → zona ' + miZona() : ''); v = prompt(t, ''); if (v === null || v === '') return; i = parseInt(v, 10); if (i >= 1 && i <= NOMBRES.length) { cfg.yo = NOMBRES[i - 1]; cfgSet(cfg); estVisto = false; pintar(); alert('Listo: ' + cfg.yo + (miZona() ? ' · zona ' + miZona() : ' · sin zona este mes')); } }; barra.appendChild(b);
     b = bt('🏭'); b.title = 'Estación de esta zona'; b.onclick = function () { if (cfg.zona === '*') { alert('Elige PB, FV o F primero.'); return; } var v = prompt('Estaciones de ' + cfg.zona + ' (ej: 22-29 o 7,11):', cfg.estr[cfg.zona] || ''); if (v !== null) { cfg.estr[cfg.zona] = String(v).replace(/\s+/g, ''); cfgSet(cfg); estVisto = false; pintar(); } }; barra.appendChild(b);
