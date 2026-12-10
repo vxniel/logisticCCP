@@ -3379,9 +3379,10 @@ function nuevoProductoSave() {
     <div class="mod-card">
       <div class="mod-step-label">🗓️ Planificación</div>
       <div class="mod-step-desc">Organiza quién hace qué en cada turno y la agenda de tareas de la bodega.</div>
-      <div style="display:flex;margin-top:10px">
+      <div style="display:flex;flex-wrap:wrap;margin-top:10px">
         <button type="button" class="jaula-btn" id="plan-btn-personal" style="margin-right:8px" onclick="planModo('personal')">👥 Personal del turno</button>
-        <button type="button" class="jaula-btn" id="plan-btn-tareas" onclick="planModo('tareas')">✅ Calendario de tareas</button>
+        <button type="button" class="jaula-btn" id="plan-btn-tareas" style="margin-right:8px" onclick="planModo('tareas')">✅ Calendario de tareas</button>
+        <button type="button" class="jaula-btn" id="plan-btn-stock" onclick="planModo('stock')">📦 Stock máximo</button>
       </div>
     </div>
 
@@ -3428,6 +3429,29 @@ function nuevoProductoSave() {
         <button class="mod-back-btn" style="margin-top:10px" onclick="planExportTareas()">📊 Exportar Excel</button>
       </div>
     </div>
+    <div id="plan-stock" style="display:none">
+      <div class="mod-card">
+        <div class="mod-step-label">📦 Stock máximo en picking</div>
+        <div class="mod-step-desc">Busca el producto y asigna cuántas unidades como máximo debe tener en su ubicación de picking.</div>
+        <div class="sbox" style="margin-top:10px"><span class="sico">🔍</span><input id="plan-sm-q" type="text" autocomplete="off" placeholder="Código, descripción o código de barras" oninput="planSMBuscar()"/></div>
+        <div id="plan-sm-res" style="margin-top:8px"></div>
+        <div id="plan-sm-sel" style="display:none;margin-top:10px;border:1px solid #1f6feb;border-radius:8px;padding:10px;background:#0d1117">
+          <div id="plan-sm-info" style="font-size:12px"></div>
+          <div style="display:flex;margin-top:10px">
+            <input id="plan-sm-val" type="number" min="1" placeholder="Máximo" style="flex:1;margin-right:8px;background:#161b22;color:#fff;border:1px solid #30363d;border-radius:8px;padding:10px" onkeydown="if(event.key==='Enter'||event.keyCode===13){event.preventDefault();planSMGuardar();}"/>
+            <select id="plan-sm-uni" style="background:#161b22;color:#fff;border:1px solid #30363d;border-radius:8px;padding:10px"><option value="u">unidades</option><option value="c">cajas</option></select>
+          </div>
+          <button class="mod-confirm-btn" style="margin-top:10px" onclick="planSMGuardar()">💾 Guardar máximo</button>
+        </div>
+        <div id="plan-sm-err" style="font-size:12px;color:#f85149;margin-top:6px;display:none"></div>
+      </div>
+      <div class="mod-card">
+        <div class="mod-step-label" id="plan-sm-titulo">Máximos asignados</div>
+        <div id="plan-sm-lista" style="margin-top:10px"></div>
+        <button class="mod-back-btn" style="margin-top:10px" onclick="planSMExport()">📊 Exportar Excel</button>
+      </div>
+    </div>
+
   </div>
 </div><!-- /section-planificacion -->
 
@@ -8193,9 +8217,11 @@ function planModo(m) {
   planModoAct = m;
   document.getElementById('plan-personal').style.display = m === 'personal' ? '' : 'none';
   document.getElementById('plan-tareas').style.display = m === 'tareas' ? '' : 'none';
+  document.getElementById('plan-stock').style.display = m === 'stock' ? '' : 'none';
+  document.getElementById('plan-btn-stock').classList.toggle('active', m === 'stock');
   document.getElementById('plan-btn-personal').classList.toggle('active', m === 'personal');
   document.getElementById('plan-btn-tareas').classList.toggle('active', m === 'tareas');
-  if (m === 'personal') renderPlanPersonal(); else renderPlanTareas();
+  if (m === 'personal') renderPlanPersonal(); else if (m === 'tareas') renderPlanTareas(); else renderPlanSM();
 }
 function planFecha() { return document.getElementById('plan-date').value; }
 function planSecSel() { return Array.prototype.slice.call(document.querySelectorAll('#plan-sec input:checked')).map(c => c.value); }
@@ -8246,6 +8272,71 @@ function planExportPersonal() {
   const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Personal');
   XLSX.writeFile(wb, 'Planificacion-personal(' + f + ').xlsx');
 }
+// ── Stock máximo en picking por producto ──
+const PSM_KEY = 'dimerc_stock_max';
+let planSMCod = null;
+function psmLoad() { try { const o = JSON.parse(localStorage.getItem(PSM_KEY) || '{}'); return o && typeof o === 'object' ? o : {}; } catch(e) { return {}; } }
+function psmSave(o) { try { localStorage.setItem(PSM_KEY, JSON.stringify(o)); } catch(e) {} }
+function psmProd(cod) { return recProdApp(cod); }
+function psmPicking(d) { return String(d.ubic || '').split(',').filter(u => /^(F|PB)-/i.test(u)).join(', ') || '—'; }
+function planSMBuscar() {
+  const q = (document.getElementById('plan-sm-q').value || '').trim().toLowerCase(), box = document.getElementById('plan-sm-res');
+  if (q.length < 2) { box.innerHTML = ''; return; }
+  const toks = q.split(/\s+/), r = [];
+  const all = getDedupedData();
+  for (let i = 0; i < all.length && r.length < 8; i++) {
+    const d = all[i], txt = (d.cod + ' ' + d.desc).toLowerCase();
+    if (toks.every(t => txt.indexOf(t) >= 0) || (q.length >= 6 && /^\d+$/.test(q) && (d.barras || []).some(b => b.indexOf(q) >= 0))) r.push(d);
+  }
+  box.innerHTML = r.length ? r.map(d => `<div onclick="planSMElegir('${recEsc(d.cod)}')" style="background:#0d1117;border:1px solid #30363d;border-radius:8px;padding:8px 10px;margin-bottom:6px;font-size:12px"><b>${recEsc(d.cod)}</b> · ${recEsc(d.desc)}<br><span style="color:#8b949e">${recEsc(psmPicking(d))}</span></div>`).join('') : '<div style="font-size:12px;color:#8b949e">Sin resultados.</div>';
+}
+function planSMElegir(cod) {
+  const d = psmProd(cod); if (!d) return;
+  planSMCod = String(d.cod); planErr('plan-sm-err', '');
+  const m = psmLoad()[planSMCod], emb = d.emb > 0 ? d.emb : 0;
+  document.getElementById('plan-sm-sel').style.display = 'block';
+  document.getElementById('plan-sm-info').innerHTML = '<b>' + recEsc(d.cod) + '</b> · ' + recEsc(d.desc) + '<br><span style="color:#8b949e">Picking: ' + recEsc(psmPicking(d)) + ' · ' + (emb ? emb + ' un. por caja' : 'sin dato de caja') + ' · stock total ' + (d.stock != null ? d.stock : '—') + '</span>' + (m ? '<br><span style="color:#d29922">Máximo actual: ' + m.u + ' un.</span>' : '');
+  document.getElementById('plan-sm-val').value = m ? m.u : ''; document.getElementById('plan-sm-uni').value = 'u';
+  document.getElementById('plan-sm-res').innerHTML = '';
+  setTimeout(function() { const v = document.getElementById('plan-sm-val'); v.focus(); v.select(); }, 30);
+}
+function planSMGuardar() {
+  planErr('plan-sm-err', '');
+  if (!planSMCod) return;
+  const d = psmProd(planSMCod), n = parseInt(document.getElementById('plan-sm-val').value, 10), cajas = document.getElementById('plan-sm-uni').value === 'c';
+  if (!d) return;
+  if (!(n > 0)) { planErr('plan-sm-err', 'Indica el máximo (mayor que 0).'); return; }
+  if (cajas && !(d.emb > 0)) { planErr('plan-sm-err', 'Este producto no tiene unidades por caja registradas: ingresa el máximo en unidades.'); return; }
+  const u = cajas ? n * d.emb : n, o = psmLoad(), prev = o[planSMCod];
+  if (prev && prev.u !== u && !confirm('Este producto ya tiene máximo de ' + prev.u + ' un. ¿Cambiarlo a ' + u + ' un.?')) return;
+  o[planSMCod] = { u: u, user: recUser(), ts: Date.now() }; psmSave(o);
+  planSMCod = null; document.getElementById('plan-sm-sel').style.display = 'none'; document.getElementById('plan-sm-q').value = '';
+  renderPlanSM();
+  const e = document.getElementById('plan-sm-err'); e.style.color = '#3fb950'; e.textContent = '✅ Máximo guardado: ' + u + ' unidades.'; e.style.display = 'block';
+}
+function planSMQuitar(cod) {
+  const o = psmLoad(), d = psmProd(cod); if (!o[cod]) return;
+  if (!confirm('¿Quitar el máximo de ' + cod + (d ? ' (' + d.desc + ')' : '') + '?')) return;
+  delete o[cod]; psmSave(o); renderPlanSM();
+}
+function renderPlanSM() {
+  const o = psmLoad(), ks = Object.keys(o), box = document.getElementById('plan-sm-lista'); if (!box) return;
+  document.getElementById('plan-sm-err').style.color = '#f85149';
+  document.getElementById('plan-sm-titulo').textContent = 'Máximos asignados · ' + ks.length;
+  if (!ks.length) { box.innerHTML = '<div style="font-size:12px;color:#8b949e">Aún no hay máximos asignados.</div>'; return; }
+  const rows = ks.map(k => ({ k: k, d: psmProd(k), m: o[k] })).sort((a, b) => String(a.d ? a.d.desc : a.k) < String(b.d ? b.d.desc : b.k) ? -1 : 1);
+  box.innerHTML = rows.map(r => { const emb = r.d && r.d.emb > 0 ? r.d.emb : 0; return `<div style="display:flex;align-items:center;background:#0d1117;border:1px solid #30363d;border-radius:8px;padding:8px 10px;margin-bottom:6px"><span style="flex:1;font-size:12px" onclick="planSMElegir('${recEsc(r.k)}');planSMScroll()"><b>${recEsc(r.k)}</b> · ${recEsc(r.d ? r.d.desc : '(producto no encontrado)')}<br><span style="color:#58a6ff;font-weight:700">Máx ${r.m.u} un.${emb ? ' (' + (Math.round(r.m.u / emb * 10) / 10) + ' cajas)' : ''}</span> <span style="color:#8b949e">${r.d ? recEsc(psmPicking(r.d)) : ''}</span></span><button type="button" class="mod-back-btn" style="padding:4px 8px" onclick="planSMQuitar('${recEsc(r.k)}')">🗑️</button></div>`; }).join('');
+}
+function planSMScroll() { try { document.getElementById('plan-sm-sel').scrollIntoView(); } catch(e) {} }
+function planSMExport() {
+  const o = psmLoad(), ks = Object.keys(o); if (!ks.length) { alert('No hay máximos asignados.'); return; }
+  const rows = ks.map(k => { const d = psmProd(k) || {}, m = o[k]; return { Código: k, Descripción: d.desc || '', 'Ubicación picking': d.cod ? psmPicking(d) : '', 'Un. por caja': d.emb || '', 'Máximo (un.)': m.u, 'Máximo (cajas)': d.emb > 0 ? Math.round(m.u / d.emb * 10) / 10 : '', 'Stock total': d.stock != null ? d.stock : '', Asignó: m.user || '' }; });
+  const ws = XLSX.utils.json_to_sheet(rows);
+  XLSX.utils.sheet_add_aoa(ws, [['By: Vxniel']], { origin: 'A' + (rows.length + 3) });
+  const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'StockMaximo');
+  XLSX.writeFile(wb, 'StockMaximoPicking.xlsx');
+}
+
 function planSemana(n) { planLunes = planSumar(planLunes, 7 * n); renderPlanTareas(); }
 function planAgregarTarea() {
   planErr('plan-tar-err', '');
