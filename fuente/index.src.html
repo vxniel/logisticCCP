@@ -3616,6 +3616,16 @@ function nuevoProductoSave() {
 
     <details class="mod-card" style="padding:12px 14px">
       <summary style="cursor:pointer;font-weight:700">🔗 Productos enlazados (rótulo → código interno · bultos por pallet)</summary>
+      <div style="background:#0d1117;border:1px dashed #30363d;border-radius:8px;padding:10px;margin-top:10px">
+        <div style="font-size:12px;font-weight:700;margin-bottom:6px">➕ Agregar producto manualmente</div>
+        <input id="rec-man-largo" type="text" inputmode="numeric" placeholder="Escanea el código largo del rótulo (o los 10 dígitos del producto)" style="width:100%;box-sizing:border-box;background:#161b22;color:#fff;border:1px solid #30363d;border-radius:6px;padding:8px;margin-bottom:6px"/>
+        <div style="display:flex;gap:6px">
+          <input id="rec-man-int" type="text" inputmode="numeric" placeholder="Código interno (ej: 401391)" style="flex:2;min-width:0;background:#161b22;color:#fff;border:1px solid #30363d;border-radius:6px;padding:8px"/>
+          <input id="rec-man-b" type="number" min="1" inputmode="numeric" placeholder="Bultos" style="flex:1;min-width:0;background:#161b22;color:#fff;border:1px solid #30363d;border-radius:6px;padding:8px"/>
+        </div>
+        <div id="rec-man-msg" style="font-size:12px;min-height:16px;margin-top:6px"></div>
+        <button type="button" class="mod-confirm-btn" style="margin-top:4px" onclick="recAgregarEnlaceManual()">🔗 Guardar enlace</button>
+      </div>
       <div id="rec-enlaces" style="display:flex;flex-direction:column;gap:6px;margin-top:10px"></div>
     </details>
 
@@ -8122,6 +8132,19 @@ function recEnlSave(en) { try { localStorage.setItem('dimerc_rec_enlaces', JSON.
 function recEnl(prod) { const v = recEnlaces()[prod]; if (!v) return null; return typeof v === 'string' ? { app: v, b: 0 } : v; }   // {app: código interno, b: bultos por pallet}
 function recSetBultosEnlace(prod, v) { const en = recEnlaces(), e = recEnl(prod), n = parseInt(v, 10); if (!e || !(n > 0)) { renderRecEnlaces(); return; } e.b = n; en[prod] = e; recEnlSave(en); }
 function recQuitarEnlace(prod) { if (!confirm('¿Quitar el enlace de ' + prod + '? Se pedirá de nuevo al escanear.')) return; const en = recEnlaces(); delete en[prod]; recEnlSave(en); renderRecEnlaces(); }
+function recAgregarEnlaceManual() {
+  const msg = document.getElementById('rec-man-msg'); msg.style.color = '#f85149';
+  let l = (document.getElementById('rec-man-largo').value || '').trim(), int = (document.getElementById('rec-man-int').value || '').trim().replace(/^0+/, ''), b = parseInt(document.getElementById('rec-man-b').value, 10), prod = '';
+  const sz = recParseSuz(l);
+  if (sz) prod = sz.prod; else if (/^[0-9]{10}$/.test(l)) prod = l; else if (/^[0-9]{9}$/.test(l)) prod = '0' + l;
+  if (!prod) { msg.textContent = 'Escanea el código largo del rótulo (26 dígitos) o escribe los 10 dígitos del producto.'; return; }
+  if (!recProdApp(int)) { msg.textContent = 'El código interno ' + (int || '') + ' no existe en la app.'; return; }
+  if (!(b > 0)) { msg.textContent = 'Indica los bultos por pallet.'; return; }
+  const en = recEnlaces(); en[prod] = { app: int, b: b }; recEnlSave(en);
+  ['rec-man-largo', 'rec-man-int', 'rec-man-b'].forEach(id => { document.getElementById(id).value = ''; });
+  msg.style.color = '#3fb950'; msg.textContent = '✅ Enlazado ' + prod + ' → ' + int + ' · ' + b + ' bultos';
+  renderRecEnlaces(); document.getElementById('rec-man-largo').focus();
+}
 function renderRecEnlaces() {
   const en = recEnlaces(), ks = Object.keys(en), box = document.getElementById('rec-enlaces'); if (!box) return;
   box.innerHTML = ks.length ? ks.map(k => { const e = recEnl(k), d = recProdApp(e.app); return `<div style="display:flex;align-items:center;gap:8px;background:#0d1117;border:1px solid #30363d;border-radius:8px;padding:8px 10px;flex-wrap:wrap">
