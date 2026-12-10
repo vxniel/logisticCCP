@@ -383,6 +383,7 @@ body.locked #section-consolidado,
 body.locked #section-creapallets,
 body.locked #section-conteointerno,
 body.locked #section-recepcion,
+body.locked #section-planificacion,
 body.locked #section-barcode,
 body.locked #section-trazabilidad,
 body.locked #section-produccion{display:none!important}
@@ -851,6 +852,7 @@ body.locked #section-produccion{display:none!important}
         <button class="nav-dropdown-item" id="tab-rotacion" onclick="switchTab('rotacion')">🔄 Rotación</button>
         <button class="nav-dropdown-item" id="tab-mapa" onclick="switchTab('mapa')">🏗️ Mapa Virtual</button>
         <button class="nav-dropdown-item" id="tab-trazabilidad" onclick="switchTab('trazabilidad')">🧭 Trazabilidad</button>
+        <button class="nav-dropdown-item" id="tab-planificacion" onclick="switchTab('planificacion')">🗓️ Planificación</button>
       </div>
     </div>
   </div>
@@ -2004,6 +2006,7 @@ function switchTab(tab) {
   document.getElementById('section-creapallets').style.display = tab==='creapallets' ? '' : 'none';
   document.getElementById('section-conteointerno').style.display = tab==='conteointerno' ? '' : 'none';
   document.getElementById('section-recepcion').style.display = tab==='recepcion' ? '' : 'none';
+  document.getElementById('section-planificacion').style.display = tab==='planificacion' ? '' : 'none';
   document.getElementById('section-barcode').style.display = tab==='barcode' ? '' : 'none';
   document.getElementById('section-trazabilidad').style.display = tab==='trazabilidad' ? '' : 'none';
   document.getElementById('section-produccion').style.display = tab==='produccion' ? '' : 'none';
@@ -2013,7 +2016,7 @@ function switchTab(tab) {
 
   // Marcar el grupo padre como activo si el tab elegido vive dentro de un dropdown
   const gestionTabs = ['modif','ubic','consec','consolidado','creapallets','conteointerno','recepcion','barcode','produccion'];
-  const reportesTabs = ['vcto','indic','turno','rotacion','mapa','trazabilidad'];
+  const reportesTabs = ['vcto','indic','turno','rotacion','mapa','trazabilidad','planificacion'];
   document.getElementById('tab-group-gestion').classList.toggle('active', gestionTabs.includes(tab));
   document.getElementById('tab-group-reportes').classList.toggle('active', reportesTabs.includes(tab));
 
@@ -2031,6 +2034,7 @@ function switchTab(tab) {
   if(tab==='creapallets') { initCPFecha(); renderCP(); document.getElementById('cp-nota').focus(); }
   if(tab==='conteointerno') { initCIFecha(); renderCI(); }
   if(tab==='recepcion') { initRecFecha(); setTimeout(function(){ var i=document.getElementById('rec-pallet'); if(i) i.focus(); }, 50); }
+  if(tab==='planificacion') { planInit(); }
   if(tab==='barcode') { bcReset(); }
   if(tab==='trazabilidad') { trzReset(); }
   if(tab==='produccion') { prodReset(); renderProdList(); pedEntrar(); }
@@ -3369,6 +3373,64 @@ function nuevoProductoSave() {
 </div><!-- /section-indic -->
 
 <!-- ===== SECCIÓN REPORTE DE TURNO ===== -->
+<!-- ===== SECCIÓN PLANIFICACIÓN ===== -->
+<div id="section-planificacion" style="display:none">
+  <div class="mod-wrap">
+    <div class="mod-card">
+      <div class="mod-step-label">🗓️ Planificación</div>
+      <div class="mod-step-desc">Organiza quién hace qué en cada turno y la agenda de tareas de la bodega.</div>
+      <div style="display:flex;margin-top:10px">
+        <button type="button" class="jaula-btn" id="plan-btn-personal" style="margin-right:8px" onclick="planModo('personal')">👥 Personal por turno</button>
+        <button type="button" class="jaula-btn" id="plan-btn-tareas" onclick="planModo('tareas')">✅ Calendario de tareas</button>
+      </div>
+    </div>
+
+    <div id="plan-personal">
+      <div class="mod-card">
+        <div class="mod-step-desc" style="margin-bottom:6px">📅 Día <span id="plan-dia" style="color:#58a6ff;font-weight:700;text-transform:capitalize"></span></div>
+        <div class="sbox"><span class="sico">📅</span><input id="plan-date" type="date" onchange="renderPlanPersonal()"/></div>
+        <div class="mod-step-desc" style="margin:12px 0 6px">➕ Asignar persona</div>
+        <div class="sbox"><span class="sico">👤</span><input id="plan-persona" type="text" autocomplete="off" placeholder="Nombre de la persona"/></div>
+        <div style="display:flex;margin-top:8px">
+          <select id="plan-turno" style="flex:1;margin-right:8px;background:#0d1117;color:#fff;border:1px solid #30363d;border-radius:8px;padding:10px"><option>Mañana</option><option>Tarde</option><option>Noche</option></select>
+          <select id="plan-tarea" style="flex:1;background:#0d1117;color:#fff;border:1px solid #30363d;border-radius:8px;padding:10px"><option>Recepción</option><option>Picking</option><option>Despacho</option><option>Reposición</option><option>Conteo</option><option>Packing</option><option>Otro</option></select>
+        </div>
+        <div class="sbox" style="margin-top:8px"><span class="sico">📝</span><input id="plan-nota" type="text" autocomplete="off" placeholder="Nota (opcional)" onkeydown="if(event.key==='Enter'||event.keyCode===13){event.preventDefault();planAgregarPersona();}"/></div>
+        <button class="mod-confirm-btn" style="margin-top:10px" onclick="planAgregarPersona()">➕ Agregar</button>
+        <div id="plan-err" style="font-size:12px;color:#f85149;margin-top:6px;display:none"></div>
+      </div>
+      <div class="mod-card">
+        <div class="mod-step-label" id="plan-lista-titulo">Personal del día</div>
+        <div id="plan-lista" style="margin-top:10px"></div>
+        <div style="display:flex;margin-top:12px;flex-wrap:wrap">
+          <button class="mod-back-btn" style="margin:0 8px 8px 0" onclick="planCopiarDia()">📋 Copiar al día siguiente</button>
+          <button class="mod-back-btn" style="margin:0 8px 8px 0" onclick="planExportPersonal()">📊 Exportar Excel</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="plan-tareas" style="display:none">
+      <div class="mod-card">
+        <div style="display:flex;align-items:center">
+          <button type="button" class="mod-back-btn" onclick="planSemana(-1)">‹</button>
+          <div id="plan-sem-titulo" style="flex:1;text-align:center;font-weight:700;font-size:13px"></div>
+          <button type="button" class="mod-back-btn" onclick="planSemana(1)">›</button>
+        </div>
+        <div class="mod-step-desc" style="margin:12px 0 6px">➕ Nueva tarea</div>
+        <div class="sbox"><span class="sico">📅</span><input id="plan-tar-fecha" type="date"/></div>
+        <div class="sbox" style="margin-top:8px"><span class="sico">✅</span><input id="plan-tar-titulo" type="text" autocomplete="off" placeholder="Tarea (ej. conteo pasillo 3)"/></div>
+        <div class="sbox" style="margin-top:8px"><span class="sico">👤</span><input id="plan-tar-resp" type="text" autocomplete="off" placeholder="Responsable (opcional)" onkeydown="if(event.key==='Enter'||event.keyCode===13){event.preventDefault();planAgregarTarea();}"/></div>
+        <button class="mod-confirm-btn" style="margin-top:10px" onclick="planAgregarTarea()">➕ Agregar tarea</button>
+        <div id="plan-tar-err" style="font-size:12px;color:#f85149;margin-top:6px;display:none"></div>
+      </div>
+      <div class="mod-card">
+        <div id="plan-semana"></div>
+        <button class="mod-back-btn" style="margin-top:10px" onclick="planExportTareas()">📊 Exportar Excel</button>
+      </div>
+    </div>
+  </div>
+</div><!-- /section-planificacion -->
+
 <div id="section-turno" style="display:none">
   <div class="mod-wrap">
 
@@ -4068,7 +4130,7 @@ function sincPestanas() {
 }
 function sincPestanasProg() { if (_spBusy) return; clearTimeout(window._spT); window._spT = setTimeout(sincPestanas, 60); }
 // ---- La app siempre arranca en la fecha actual: al entrar a cada pestaña con selector de fecha y al cambiar el día ----
-const FECHA_INPUTS = { consec: ['consec-fecha'], barcode: ['bl-fecha', 'ver-fecha'], consolidado: ['consol-date-select'], creapallets: ['cp-date-select'], conteointerno: ['ci-date-select'], recepcion: ['rec-date-select'], indic: ['indic-date-select', 'indic-totales-date-select'], turno: ['turno-date-select'], produccion: ['ped-desde', 'ped-hasta'] };
+const FECHA_INPUTS = { consec: ['consec-fecha'], barcode: ['bl-fecha', 'ver-fecha'], consolidado: ['consol-date-select'], creapallets: ['cp-date-select'], conteointerno: ['ci-date-select'], recepcion: ['rec-date-select'], planificacion: ['plan-date', 'plan-tar-fecha'], indic: ['indic-date-select', 'indic-totales-date-select'], turno: ['turno-date-select'], produccion: ['ped-desde', 'ped-hasta'] };
 function fechasAHoy(tab) {
   const hoy = consecHoyKey();
   (FECHA_INPUTS[tab] || []).forEach(function(id) { const e = document.getElementById(id); if (e) e.value = hoy; });
@@ -8110,6 +8172,122 @@ function exportCPPDF() {
   doc.setFontSize(9);
   doc.text('By: Vxniel', 40, doc.internal.pageSize.getHeight() - 20);
   doc.save(`CreaPallets(${fecha}).pdf`);
+}
+
+// ───────── PLANIFICACIÓN ─────────
+const PLP_KEY = 'dimerc_plan_personal', PLT_KEY = 'dimerc_plan_tareas';
+let planModoAct = 'personal', planLunes = null;
+function planLoad(k) { try { const a = JSON.parse(localStorage.getItem(k) || '[]'); return Array.isArray(a) ? a : []; } catch(e) { return []; } }
+function planSave(k, a) { try { localStorage.setItem(k, JSON.stringify(a)); } catch(e) {} }
+function planISO(d) { return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
+function planDate(iso) { const p = String(iso).split('-'); return new Date(+p[0], +p[1] - 1, +p[2]); }
+function planSumar(iso, n) { const d = planDate(iso); d.setDate(d.getDate() + n); return planISO(d); }
+function planLunesDe(iso) { const d = planDate(iso), w = (d.getDay() + 6) % 7; d.setDate(d.getDate() - w); return planISO(d); }
+function planNombreDia(iso) { return ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'][planDate(iso).getDay()]; }
+function planErr(id, m) { const e = document.getElementById(id); e.textContent = m || ''; e.style.display = m ? 'block' : 'none'; }
+function planInit() {
+  if (!planLunes) planLunes = planLunesDe(planISO(new Date()));
+  planModo(planModoAct);
+}
+function planModo(m) {
+  planModoAct = m;
+  document.getElementById('plan-personal').style.display = m === 'personal' ? '' : 'none';
+  document.getElementById('plan-tareas').style.display = m === 'tareas' ? '' : 'none';
+  document.getElementById('plan-btn-personal').classList.toggle('active', m === 'personal');
+  document.getElementById('plan-btn-tareas').classList.toggle('active', m === 'tareas');
+  if (m === 'personal') renderPlanPersonal(); else renderPlanTareas();
+}
+function planFecha() { return document.getElementById('plan-date').value; }
+function planAgregarPersona() {
+  planErr('plan-err', '');
+  const f = planFecha(), n = (document.getElementById('plan-persona').value || '').trim();
+  if (!f) { planErr('plan-err', 'Elige el día.'); return; }
+  if (!n) { planErr('plan-err', 'Escribe el nombre de la persona.'); return; }
+  const a = planLoad(PLP_KEY), turno = document.getElementById('plan-turno').value, tarea = document.getElementById('plan-tarea').value;
+  if (a.some(x => x.fecha === f && x.turno === turno && x.persona.toLowerCase() === n.toLowerCase() && x.tarea === tarea)) { planErr('plan-err', n + ' ya está asignado/a a ' + tarea + ' en el turno ' + turno + '.'); return; }
+  a.push({ id: Date.now() + Math.floor(Math.random() * 1000), fecha: f, persona: n, turno: turno, tarea: tarea, nota: (document.getElementById('plan-nota').value || '').trim() });
+  planSave(PLP_KEY, a);
+  document.getElementById('plan-persona').value = ''; document.getElementById('plan-nota').value = '';
+  renderPlanPersonal(); document.getElementById('plan-persona').focus();
+}
+function planBorrarPersona(id) {
+  const a = planLoad(PLP_KEY), x = a.filter(r => r.id === id)[0]; if (!x) return;
+  if (!confirm('¿Quitar a ' + x.persona + ' (' + x.tarea + ', turno ' + x.turno + ') del plan?')) return;
+  planSave(PLP_KEY, a.filter(r => r.id !== id)); renderPlanPersonal();
+}
+function planCopiarDia() {
+  const f = planFecha(); if (!f) return;
+  const a = planLoad(PLP_KEY), src = a.filter(x => x.fecha === f);
+  if (!src.length) { planErr('plan-err', 'No hay personal asignado este día para copiar.'); return; }
+  const dest = planSumar(f, 1);
+  if (!confirm('¿Copiar las ' + src.length + ' asignaciones de este día al ' + planNombreDia(dest) + ' ' + dest + '?')) return;
+  let n = 0;
+  src.forEach(x => { if (!a.some(y => y.fecha === dest && y.turno === x.turno && y.tarea === x.tarea && y.persona.toLowerCase() === x.persona.toLowerCase())) { a.push({ id: Date.now() + Math.floor(Math.random() * 100000), fecha: dest, persona: x.persona, turno: x.turno, tarea: x.tarea, nota: x.nota }); n++; } });
+  planSave(PLP_KEY, a); document.getElementById('plan-date').value = dest; renderPlanPersonal();
+  const e = document.getElementById('plan-err'); e.style.color = '#3fb950'; e.textContent = '✅ ' + n + ' asignaciones copiadas.'; e.style.display = 'block';
+}
+function renderPlanPersonal() {
+  const f = planFecha(), box = document.getElementById('plan-lista'); if (!box) return;
+  const e = document.getElementById('plan-err'); e.style.color = '#f85149';
+  document.getElementById('plan-dia').textContent = f ? '· ' + planNombreDia(f) : '';
+  const a = planLoad(PLP_KEY).filter(x => x.fecha === f);
+  document.getElementById('plan-lista-titulo').textContent = 'Personal del día · ' + a.length + ' asignaciones';
+  if (!a.length) { box.innerHTML = '<div style="font-size:12px;color:#8b949e">Nadie asignado este día.</div>'; return; }
+  box.innerHTML = ['Mañana', 'Tarde', 'Noche'].map(t => {
+    const g = a.filter(x => x.turno === t); if (!g.length) return '';
+    return '<div style="font-size:12px;color:#58a6ff;font-weight:700;margin:8px 0 4px">' + (t === 'Mañana' ? '🌅' : t === 'Tarde' ? '🌇' : '🌙') + ' ' + t + ' (' + g.length + ')</div>' + g.map(x => `<div style="display:flex;align-items:center;background:#0d1117;border:1px solid #30363d;border-radius:8px;padding:8px 10px;margin-bottom:6px"><span style="flex:1;font-size:13px"><b>${recEsc(x.persona)}</b> · ${recEsc(x.tarea)}${x.nota ? '<br><span style="color:#8b949e;font-size:11px">' + recEsc(x.nota) + '</span>' : ''}</span><button type="button" class="mod-back-btn" style="padding:4px 8px" onclick="planBorrarPersona(${x.id})">🗑️</button></div>`).join('');
+  }).join('');
+}
+function planExportPersonal() {
+  const f = planFecha(), a = planLoad(PLP_KEY).filter(x => x.fecha === f);
+  if (!a.length) { alert('No hay personal asignado en esta fecha.'); return; }
+  const ws = XLSX.utils.json_to_sheet(a.map(x => ({ Fecha: x.fecha, Día: planNombreDia(f), Turno: x.turno, Persona: x.persona, Tarea: x.tarea, Nota: x.nota || '' })));
+  XLSX.utils.sheet_add_aoa(ws, [['By: Vxniel']], { origin: 'A' + (a.length + 3) });
+  const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Personal');
+  XLSX.writeFile(wb, 'Planificacion-personal(' + f + ').xlsx');
+}
+function planSemana(n) { planLunes = planSumar(planLunes, 7 * n); renderPlanTareas(); }
+function planAgregarTarea() {
+  planErr('plan-tar-err', '');
+  const f = document.getElementById('plan-tar-fecha').value, t = (document.getElementById('plan-tar-titulo').value || '').trim();
+  if (!f) { planErr('plan-tar-err', 'Elige la fecha.'); return; }
+  if (!t) { planErr('plan-tar-err', 'Escribe la tarea.'); return; }
+  const a = planLoad(PLT_KEY);
+  a.push({ id: Date.now() + Math.floor(Math.random() * 1000), fecha: f, titulo: t, resp: (document.getElementById('plan-tar-resp').value || '').trim(), hecho: false });
+  planSave(PLT_KEY, a);
+  document.getElementById('plan-tar-titulo').value = ''; document.getElementById('plan-tar-resp').value = '';
+  planLunes = planLunesDe(f); renderPlanTareas(); document.getElementById('plan-tar-titulo').focus();
+}
+function planToggleTarea(id) {
+  const a = planLoad(PLT_KEY), x = a.filter(r => r.id === id)[0]; if (!x) return;
+  x.hecho = !x.hecho; x.hechoPor = x.hecho ? recUser() : null; planSave(PLT_KEY, a); renderPlanTareas();
+}
+function planBorrarTarea(id) {
+  const a = planLoad(PLT_KEY), x = a.filter(r => r.id === id)[0]; if (!x) return;
+  if (!confirm('¿Borrar la tarea "' + x.titulo + '"?')) return;
+  planSave(PLT_KEY, a.filter(r => r.id !== id)); renderPlanTareas();
+}
+function renderPlanTareas() {
+  const box = document.getElementById('plan-semana'); if (!box) return;
+  if (!planLunes) planLunes = planLunesDe(planISO(new Date()));
+  const fin = planSumar(planLunes, 6), hoy = planISO(new Date()), a = planLoad(PLT_KEY);
+  document.getElementById('plan-sem-titulo').textContent = 'Semana ' + planLunes + ' al ' + fin;
+  let h = '';
+  for (let i = 0; i < 7; i++) {
+    const f = planSumar(planLunes, i), g = a.filter(x => x.fecha === f);
+    if (i >= 6 && !g.length) continue;
+    h += '<div style="margin-bottom:10px"><div style="font-size:12px;font-weight:700;color:' + (f === hoy ? '#3fb950' : '#58a6ff') + ';text-transform:capitalize">' + planNombreDia(f) + ' ' + f.slice(8) + '/' + f.slice(5, 7) + (f === hoy ? ' · hoy' : '') + '</div>' +
+      (g.length ? g.map(x => `<div style="display:flex;align-items:center;background:#0d1117;border:1px solid #30363d;border-radius:8px;padding:8px 10px;margin-top:4px"><input type="checkbox" ${x.hecho ? 'checked' : ''} onchange="planToggleTarea(${x.id})" style="width:20px;height:20px;margin-right:10px"/><span style="flex:1;font-size:13px;${x.hecho ? 'text-decoration:line-through;color:#8b949e' : ''}">${recEsc(x.titulo)}${x.resp ? '<br><span style="color:#8b949e;font-size:11px">👤 ' + recEsc(x.resp) + '</span>' : ''}</span><button type="button" class="mod-back-btn" style="padding:4px 8px" onclick="planBorrarTarea(${x.id})">🗑️</button></div>`).join('') : '<div style="font-size:11px;color:#6e7681;margin-top:2px">Sin tareas</div>') + '</div>';
+  }
+  box.innerHTML = h;
+}
+function planExportTareas() {
+  const fin = planSumar(planLunes, 6), a = planLoad(PLT_KEY).filter(x => x.fecha >= planLunes && x.fecha <= fin).sort((x, y) => x.fecha < y.fecha ? -1 : 1);
+  if (!a.length) { alert('No hay tareas en esta semana.'); return; }
+  const ws = XLSX.utils.json_to_sheet(a.map(x => ({ Fecha: x.fecha, Día: planNombreDia(x.fecha), Tarea: x.titulo, Responsable: x.resp || '', Estado: x.hecho ? 'Hecha' : 'Pendiente' })));
+  XLSX.utils.sheet_add_aoa(ws, [['By: Vxniel']], { origin: 'A' + (a.length + 3) });
+  const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Tareas');
+  XLSX.writeFile(wb, 'Planificacion-tareas(' + planLunes + ').xlsx');
 }
 
 // ───────── RECEPCIÓN ─────────
