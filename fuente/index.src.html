@@ -3614,6 +3614,11 @@ function nuevoProductoSave() {
       <button class="mod-confirm-btn" onclick="recCerrar()">💾 Guardar y cerrar recepción</button>
     </div>
 
+    <details class="mod-card" style="padding:12px 14px">
+      <summary style="cursor:pointer;font-weight:700">🔗 Productos enlazados (rótulo → código interno · bultos por pallet)</summary>
+      <div id="rec-enlaces" style="display:flex;flex-direction:column;gap:6px;margin-top:10px"></div>
+    </details>
+
     <div class="mod-card">
       <div class="mod-step-label">🗂️ Recepciones cerradas del día</div>
       <div id="rec-historial" style="display:flex;flex-direction:column;gap:8px;margin-top:10px"></div>
@@ -3625,6 +3630,8 @@ function nuevoProductoSave() {
         <div style="font-size:12px;color:#8b949e">Código del proveedor (rótulo): <b id="rec-enl-prod" style="color:#fff"></b><br>Se pide una sola vez; después el sistema lo reconoce solo.</div>
         <div class="mod-step-desc" style="margin:10px 0 6px">Código interno Dimerc</div>
         <div class="sbox"><span class="sico">🟦</span><input id="rec-enl-cod" type="text" inputmode="numeric" placeholder="Ej: 401391" onkeydown="if(event.key==='Enter'||event.keyCode===13){event.preventDefault();recEnlazar();}"/></div>
+        <div class="mod-step-desc" style="margin:10px 0 6px">📦 Bultos por pallet de este producto</div>
+        <div class="sbox"><span class="sico">📦</span><input id="rec-enl-bultos" type="number" min="1" inputmode="numeric" placeholder="Ej: 32 (carta) · 56 (oficio)" onkeydown="if(event.key==='Enter'||event.keyCode===13){event.preventDefault();recEnlazar();}"/></div>
         <div id="rec-enl-msg" style="font-size:12px;margin-top:8px;min-height:16px;color:#f85149"></div>
         <div style="display:flex;gap:8px;margin-top:10px">
           <button type="button" class="mod-back-btn" style="flex:1" onclick="recCerrarEnlace()">↩ Cerrar</button>
@@ -8111,33 +8118,46 @@ function recParseSuz(c) {
   return { prod: '0' + c.slice(0, 9), pedido: c.slice(9, 16), item: c.slice(16, 18), vol: parseInt(c.slice(18, 22), 10), peso: parseInt(c.slice(22, 26), 10) };
 }
 function recEnlaces() { try { return JSON.parse(localStorage.getItem('dimerc_rec_enlaces') || '{}') || {}; } catch(e) { return {}; } }
+function recEnlSave(en) { try { localStorage.setItem('dimerc_rec_enlaces', JSON.stringify(en)); } catch(e) {} }
+function recEnl(prod) { const v = recEnlaces()[prod]; if (!v) return null; return typeof v === 'string' ? { app: v, b: 0 } : v; }   // {app: código interno, b: bultos por pallet}
+function recSetBultosEnlace(prod, v) { const en = recEnlaces(), e = recEnl(prod), n = parseInt(v, 10); if (!e || !(n > 0)) { renderRecEnlaces(); return; } e.b = n; en[prod] = e; recEnlSave(en); }
+function recQuitarEnlace(prod) { if (!confirm('¿Quitar el enlace de ' + prod + '? Se pedirá de nuevo al escanear.')) return; const en = recEnlaces(); delete en[prod]; recEnlSave(en); renderRecEnlaces(); }
+function renderRecEnlaces() {
+  const en = recEnlaces(), ks = Object.keys(en), box = document.getElementById('rec-enlaces'); if (!box) return;
+  box.innerHTML = ks.length ? ks.map(k => { const e = recEnl(k), d = recProdApp(e.app); return `<div style="display:flex;align-items:center;gap:8px;background:#0d1117;border:1px solid #30363d;border-radius:8px;padding:8px 10px;flex-wrap:wrap">
+      <span style="flex:1;min-width:150px;font-size:12px"><b>${recEsc(k)}</b> → <b>${recEsc(e.app)}</b><br><span style="color:#8b949e">${recEsc(d ? d.desc : '')}</span></span>
+      <input type="number" min="1" value="${e.b || ''}" placeholder="bultos" style="width:70px;background:#161b22;color:#fff;border:1px solid #30363d;border-radius:6px;padding:4px" onchange="recSetBultosEnlace('${recEsc(k)}', this.value)"/>
+      <button type="button" class="mod-back-btn" style="padding:4px 8px" onclick="recQuitarEnlace('${recEsc(k)}')">🗑️</button></div>`; }).join('') : '<div style="font-size:12px;color:#8b949e">Aún no hay productos enlazados. Se crean al escanear el código largo de un rótulo nuevo.</div>';
+}
 function recProdApp(cod) { try { return getDedupedData().find(d => String(d.cod) === String(cod)) || null; } catch(e) { return null; } }
 function recInfo(msg, ok) { const e = document.getElementById('rec-err'); e.textContent = msg || ''; e.style.color = ok ? '#3fb950' : '#f85149'; e.style.display = msg ? 'block' : 'none'; }
 let recSuzPend = null;
 function recIngresarCerrado(sz, cod) {
-  const app = recEnlaces()[sz.prod];
-  if (!app) {
+  const en = recEnl(sz.prod);
+  if (!en) {
     recSuzPend = { sz: sz, cod: cod };
     document.getElementById('rec-enl-prod').textContent = sz.prod;
-    document.getElementById('rec-enl-cod').value = ''; document.getElementById('rec-enl-msg').textContent = '';
+    document.getElementById('rec-enl-cod').value = ''; document.getElementById('rec-enl-bultos').value = recEsperado(); document.getElementById('rec-enl-msg').textContent = '';
     document.getElementById('rec-enlace').style.display = 'flex';
     setTimeout(function() { document.getElementById('rec-enl-cod').focus(); }, 30);
     return;
   }
-  recGrabarCerrado(sz, cod, app);
+  recGrabarCerrado(sz, cod, en.app, en.b > 0 ? en.b : recEsperado());
 }
 function recCerrarEnlace() { document.getElementById('rec-enlace').style.display = 'none'; recSuzPend = null; const i = document.getElementById('rec-pallet'); i.value = ''; i.focus(); }
 function recEnlazar() {
   if (!recSuzPend) return;
   const cod = (document.getElementById('rec-enl-cod').value || '').trim().replace(/^0+/, ''), msg = document.getElementById('rec-enl-msg');
   if (!cod) { msg.textContent = 'Ingresa el código interno.'; return; }
+  const bl = parseInt(document.getElementById('rec-enl-bultos').value, 10);
   const d = recProdApp(cod); if (!d) { msg.textContent = 'El código ' + cod + ' no existe en la app.'; return; }
-  const en = recEnlaces(); en[recSuzPend.sz.prod] = cod; try { localStorage.setItem('dimerc_rec_enlaces', JSON.stringify(en)); } catch(e) {}
+  if (!(bl > 0)) { msg.textContent = 'Indica los bultos por pallet de este producto.'; return; }
+  const en = recEnlaces(); en[recSuzPend.sz.prod] = { app: cod, b: bl }; recEnlSave(en);
   const pe = recSuzPend; recSuzPend = null; document.getElementById('rec-enlace').style.display = 'none';
-  recGrabarCerrado(pe.sz, pe.cod, cod);
+  recGrabarCerrado(pe.sz, pe.cod, cod, bl);
 }
-function recGrabarCerrado(sz, cod, app) {
-  const a = recLoad(); let r = recAbierta(a); const esp = recEsperado(), d = recProdApp(app);
+function recGrabarCerrado(sz, cod, app, bultos) {
+  const a = recLoad(); let r = recAbierta(a); const esp = bultos > 0 ? bultos : recEsperado(), d = recProdApp(app);
   if (!r) { r = { id: Date.now(), fecha: recFecha(), tipo: recTipo, pallets: [], cerrada: false }; a.push(r); }
   r.fecha = recFecha(); r.tipo = recTipo;
   r.pallets.push({ cod: cod, ts: Date.now(), user: recUser(), esp: esp, rec: esp, cerrado: 1, prod: sz.prod, app: app, desc: d ? d.desc : '', pedido: sz.pedido, item: sz.item, vol: sz.vol, peso: sz.peso });
@@ -8196,6 +8216,7 @@ function recCerrar() {
   renderRec();
 }
 function renderRec() {
+  renderRecEnlaces();
   const f = recFecha(), a = recLoad(), r = recAbierta(a);
   try { document.getElementById('rec-dia').textContent = f ? '· ' + new Date(f + 'T12:00:00').toLocaleDateString('es-CL', { weekday: 'long' }) : ''; } catch(e) {}
   const tr = document.getElementById('rec-tipo-traslado'), pr = document.getElementById('rec-tipo-proveedor');
