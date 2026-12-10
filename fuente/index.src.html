@@ -377,6 +377,7 @@ body.locked #section-indic,
 body.locked #section-consolidado,
 body.locked #section-creapallets,
 body.locked #section-conteointerno,
+body.locked #section-recepcion,
 body.locked #section-barcode,
 body.locked #section-trazabilidad,
 body.locked #section-produccion{display:none!important}
@@ -814,6 +815,7 @@ body.locked #section-produccion{display:none!important}
         <button class="nav-dropdown-item" id="tab-consolidado" onclick="switchTab('consolidado')">📦 Consolidado</button>
         <button class="nav-dropdown-item" id="tab-creapallets" onclick="switchTab('creapallets')">🧱 Crea Pallets</button>
         <button class="nav-dropdown-item" id="tab-conteointerno" onclick="switchTab('conteointerno')">🔢 Conteo interno</button>
+        <button class="nav-dropdown-item" id="tab-recepcion" onclick="switchTab('recepcion')">📥 Recepción</button>
         <button class="nav-dropdown-item" id="tab-barcode" onclick="switchTab('barcode')">🏷️ Generar código de barra</button>
         <button class="nav-dropdown-item" id="tab-produccion" onclick="switchTab('produccion')">🏭 Producción</button>
       </div>
@@ -1980,6 +1982,7 @@ function switchTab(tab) {
   document.getElementById('section-consolidado').style.display = tab==='consolidado' ? '' : 'none';
   document.getElementById('section-creapallets').style.display = tab==='creapallets' ? '' : 'none';
   document.getElementById('section-conteointerno').style.display = tab==='conteointerno' ? '' : 'none';
+  document.getElementById('section-recepcion').style.display = tab==='recepcion' ? '' : 'none';
   document.getElementById('section-barcode').style.display = tab==='barcode' ? '' : 'none';
   document.getElementById('section-trazabilidad').style.display = tab==='trazabilidad' ? '' : 'none';
   document.getElementById('section-produccion').style.display = tab==='produccion' ? '' : 'none';
@@ -1988,7 +1991,7 @@ function switchTab(tab) {
   document.getElementById('tab-'+tab).classList.add('active');
 
   // Marcar el grupo padre como activo si el tab elegido vive dentro de un dropdown
-  const gestionTabs = ['modif','ubic','consec','consolidado','creapallets','conteointerno','barcode','produccion'];
+  const gestionTabs = ['modif','ubic','consec','consolidado','creapallets','conteointerno','recepcion','barcode','produccion'];
   const reportesTabs = ['vcto','indic','turno','rotacion','mapa','trazabilidad'];
   document.getElementById('tab-group-gestion').classList.toggle('active', gestionTabs.includes(tab));
   document.getElementById('tab-group-reportes').classList.toggle('active', reportesTabs.includes(tab));
@@ -2006,6 +2009,7 @@ function switchTab(tab) {
   if(tab==='consolidado') { initConsolFecha(); renderConsolidado(); aplicarPermisosConsol(); if (!consolSoloLectura()) document.getElementById('consol-input').focus(); }
   if(tab==='creapallets') { initCPFecha(); renderCP(); document.getElementById('cp-nota').focus(); }
   if(tab==='conteointerno') { initCIFecha(); renderCI(); }
+  if(tab==='recepcion') { initRecFecha(); setTimeout(function(){ var i=document.getElementById('rec-pallet'); if(i) i.focus(); }, 50); }
   if(tab==='barcode') { bcReset(); }
   if(tab==='trazabilidad') { trzReset(); }
   if(tab==='produccion') { prodReset(); renderProdList(); pedEntrar(); }
@@ -3577,6 +3581,51 @@ function nuevoProductoSave() {
   </div>
 </div><!-- /section-conteointerno -->
 
+<div id="section-recepcion" style="display:none">
+  <div class="mod-wrap">
+
+    <div class="mod-card">
+      <div class="mod-step-label">📥 Recepción</div>
+      <div class="mod-step-desc">Elige el día y el tipo de recepción, escanea el N° de cada pallet ticketeado y al terminar guarda y cierra la recepción.</div>
+    </div>
+
+    <div class="mod-card">
+      <div class="mod-step-desc" style="margin-bottom:6px">📅 Día / fecha <span id="rec-dia" style="color:#58a6ff;font-weight:700;text-transform:capitalize"></span></div>
+      <div class="sbox"><span class="sico">📅</span><input id="rec-date-select" type="date"/></div>
+      <div class="mod-step-desc" style="margin:12px 0 6px">Tipo de recepción</div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button type="button" class="jaula-btn" id="rec-tipo-traslado" onclick="recSetTipo('Traslado interno')">🔁 Traslado interno</button>
+        <button type="button" class="jaula-btn" id="rec-tipo-proveedor" onclick="recSetTipo('Proveedor')">🚚 Proveedor</button>
+      </div>
+    </div>
+
+    <div class="mod-card">
+      <div class="mod-step-desc" style="margin-bottom:6px">🏷️ Ingresar código N° pallet</div>
+      <div class="sbox"><span class="sico">🏷️</span><input id="rec-pallet" type="text" autocomplete="off" placeholder="Escanea o escribe el N° de pallet" onkeydown="if(event.key==='Enter'||event.keyCode===13){event.preventDefault();recAgregar();}"/></div>
+      <div id="rec-err" style="font-size:12px;color:#f85149;margin-top:6px;display:none"></div>
+      <button class="mod-confirm-btn" onclick="recAgregar()">✔ Agregar pallet</button>
+    </div>
+
+    <div class="mod-card">
+      <div class="mod-step-label" id="rec-lista-titulo">Pallets ticketeados: 0</div>
+      <div id="rec-lista" style="display:flex;flex-direction:column;gap:6px;margin-top:10px"></div>
+      <button class="mod-confirm-btn" onclick="recCerrar()">💾 Guardar y cerrar recepción</button>
+    </div>
+
+    <div class="mod-card">
+      <div class="mod-step-label">🗂️ Recepciones cerradas del día</div>
+      <div id="rec-historial" style="display:flex;flex-direction:column;gap:8px;margin-top:10px"></div>
+    </div>
+
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <button class="mod-back-btn" onclick="exportRecExcel()">📊 Exportar Excel</button>
+      <button class="mod-back-btn" onclick="exportRecPDF()">📄 Exportar PDF</button>
+    </div>
+
+  </div>
+</div><!-- /section-recepcion -->
+
+
 <div id="section-barcode" style="display:none">
   <div class="mod-wrap">
 
@@ -3946,7 +3995,7 @@ function sincPestanas() {
 }
 function sincPestanasProg() { if (_spBusy) return; clearTimeout(window._spT); window._spT = setTimeout(sincPestanas, 60); }
 // ---- La app siempre arranca en la fecha actual: al entrar a cada pestaña con selector de fecha y al cambiar el día ----
-const FECHA_INPUTS = { consec: ['consec-fecha'], barcode: ['bl-fecha', 'ver-fecha'], consolidado: ['consol-date-select'], creapallets: ['cp-date-select'], conteointerno: ['ci-date-select'], indic: ['indic-date-select', 'indic-totales-date-select'], turno: ['turno-date-select'], produccion: ['ped-desde', 'ped-hasta'] };
+const FECHA_INPUTS = { consec: ['consec-fecha'], barcode: ['bl-fecha', 'ver-fecha'], consolidado: ['consol-date-select'], creapallets: ['cp-date-select'], conteointerno: ['ci-date-select'], recepcion: ['rec-date-select'], indic: ['indic-date-select', 'indic-totales-date-select'], turno: ['turno-date-select'], produccion: ['ped-desde', 'ped-hasta'] };
 function fechasAHoy(tab) {
   const hoy = consecHoyKey();
   (FECHA_INPUTS[tab] || []).forEach(function(id) { const e = document.getElementById(id); if (e) e.value = hoy; });
@@ -7988,6 +8037,104 @@ function exportCPPDF() {
   doc.setFontSize(9);
   doc.text('By: Vxniel', 40, doc.internal.pageSize.getHeight() - 20);
   doc.save(`CreaPallets(${fecha}).pdf`);
+}
+
+// ───────── RECEPCIÓN ─────────
+const REC_KEY = 'dimerc_recepcion';
+let recTipo = '';
+function recLoad() { try { const a = JSON.parse(localStorage.getItem(REC_KEY) || '[]'); return Array.isArray(a) ? a : []; } catch(e) { return []; } }
+function recSave(a) { try { localStorage.setItem(REC_KEY, JSON.stringify(a)); } catch(e) {} }
+function recAbierta(a) { for (let i = 0; i < a.length; i++) { if (!a[i].cerrada) return a[i]; } return null; }
+function recFecha() { return document.getElementById('rec-date-select').value; }
+function recUser() { return String(window._loggedUser || '').trim() || '—'; }
+function recEsc(t) { return String(t == null ? '' : t).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function recHora(ts) { try { return new Date(ts).toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' }); } catch(e) { return ''; } }
+function initRecFecha() {
+  const d = document.getElementById('rec-date-select');
+  if (!d.value) {
+    const now = getOfficialNow();
+    d.value = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-${String(now.getDate()).padStart(2,'0')}`;
+  }
+  d.onchange = function() { const a = recLoad(), r = recAbierta(a); if (r) { r.fecha = recFecha(); recSave(a); } renderRec(); };
+  const r0 = recAbierta(recLoad()); if (r0) recTipo = r0.tipo;
+  renderRec();
+}
+function recSetTipo(t) {
+  recTipo = t;
+  const a = recLoad(), r = recAbierta(a);
+  if (r) { r.tipo = t; recSave(a); }
+  renderRec();
+  const i = document.getElementById('rec-pallet'); if (i) i.focus();
+}
+function recError(msg) { const e = document.getElementById('rec-err'); e.textContent = msg || ''; e.style.display = msg ? 'block' : 'none'; }
+function recAgregar() {
+  const inp = document.getElementById('rec-pallet'), cod = (inp.value || '').trim();
+  recError('');
+  if (!recTipo) { recError('Elige primero el tipo de recepción (Traslado interno o Proveedor).'); return; }
+  if (!cod) { recError('Ingresa o escanea el N° de pallet.'); inp.focus(); return; }
+  const a = recLoad(); let r = recAbierta(a);
+  if (!r) { r = { id: Date.now(), fecha: recFecha(), tipo: recTipo, pallets: [], cerrada: false }; a.push(r); }
+  if (r.pallets.some(p => p.cod === cod)) { recError('El pallet ' + cod + ' ya está ticketeado en esta recepción.'); inp.select(); return; }
+  r.fecha = recFecha(); r.tipo = recTipo;
+  r.pallets.push({ cod: cod, ts: Date.now(), user: recUser() });
+  recSave(a);
+  inp.value = ''; renderRec(); inp.focus();
+}
+function recBorrar(i) {
+  const a = recLoad(), r = recAbierta(a); if (!r || !r.pallets[i]) return;
+  if (!confirm('¿Borrar el pallet ' + r.pallets[i].cod + ' de la recepción?')) return;
+  r.pallets.splice(i, 1);
+  if (!r.pallets.length) a.splice(a.indexOf(r), 1);
+  recSave(a); renderRec();
+}
+function recCerrar() {
+  const a = recLoad(), r = recAbierta(a);
+  if (!r || !r.pallets.length) { recError('No hay pallets ticketeados para guardar.'); return; }
+  if (!confirm('¿Guardar y cerrar la recepción (' + r.tipo + ', ' + r.pallets.length + ' pallets)? Después no se podrá editar.')) return;
+  r.cerrada = true; r.cierre = Date.now(); r.cierreUser = recUser();
+  recSave(a); recTipo = ''; recError('');
+  try { (window.showToast || function(){})('✅ Recepción guardada y cerrada'); } catch(e) {}
+  renderRec();
+}
+function renderRec() {
+  const f = recFecha(), a = recLoad(), r = recAbierta(a);
+  try { document.getElementById('rec-dia').textContent = f ? '· ' + new Date(f + 'T12:00:00').toLocaleDateString('es-CL', { weekday: 'long' }) : ''; } catch(e) {}
+  const tr = document.getElementById('rec-tipo-traslado'), pr = document.getElementById('rec-tipo-proveedor');
+  tr.classList.toggle('active', recTipo === 'Traslado interno'); pr.classList.toggle('active', recTipo === 'Proveedor');
+  const n = r ? r.pallets.length : 0;
+  document.getElementById('rec-lista-titulo').textContent = 'Pallets ticketeados: ' + n + (r ? ' · ' + r.tipo : '');
+  const lista = document.getElementById('rec-lista');
+  lista.innerHTML = n ? r.pallets.map((p, i) => `<div style="display:flex;align-items:center;gap:8px;background:#0d1117;border:1px solid #30363d;border-radius:8px;padding:8px 10px">
+      <b style="min-width:26px;color:#8b949e">${i + 1}</b><span style="flex:1;font-weight:700;word-break:break-all">${recEsc(p.cod)}</span>
+      <span style="font-size:11px;color:#8b949e">${recHora(p.ts)} · ${recEsc(p.user)}</span>
+      <button type="button" class="mod-back-btn" style="padding:4px 8px" onclick="recBorrar(${i})" title="Borrar">🗑️</button></div>`).join('')
+    : '<div style="font-size:12px;color:#8b949e">Aún no hay pallets ticketeados.</div>';
+  const cerr = a.filter(x => x.cerrada && x.fecha === f);
+  document.getElementById('rec-historial').innerHTML = cerr.length ? cerr.map(x => `<details style="background:#0d1117;border:1px solid #30363d;border-radius:8px;padding:8px 10px">
+      <summary style="cursor:pointer;font-weight:700">${recEsc(x.tipo)} · ${x.pallets.length} pallets · cerrada ${recHora(x.cierre)} · ${recEsc(x.cierreUser || '')}</summary>
+      <div style="margin-top:8px;font-size:12px;display:flex;flex-direction:column;gap:4px">${x.pallets.map((p, i) => `<div>${i + 1}. <b>${recEsc(p.cod)}</b> <span style="color:#8b949e">${recHora(p.ts)} · ${recEsc(p.user)}</span></div>`).join('')}</div></details>`).join('')
+    : '<div style="font-size:12px;color:#8b949e">No hay recepciones cerradas en esta fecha.</div>';
+}
+function recFilasDia() {
+  const f = recFecha(), rows = [];
+  recLoad().filter(x => x.fecha === f).forEach((x, k) => x.pallets.forEach((p, i) => rows.push({ Fecha: x.fecha, Tipo: x.tipo, Estado: x.cerrada ? 'Cerrada' : 'Abierta', 'N°': i + 1, Pallet: p.cod, Hora: recHora(p.ts), Usuario: p.user })));
+  return rows;
+}
+function exportRecExcel() {
+  const rows = recFilasDia(); if (!rows.length) { alert('No hay recepciones para exportar en esta fecha.'); return; }
+  const ws = XLSX.utils.json_to_sheet(rows);
+  XLSX.utils.sheet_add_aoa(ws, [['Total pallets: ' + rows.length], ['By: Vxniel']], { origin: `A${rows.length + 3}` });
+  const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Recepcion');
+  XLSX.writeFile(wb, `Recepcion(${recFecha()}).xlsx`);
+}
+function exportRecPDF() {
+  const rows = recFilasDia(); if (!rows.length) { alert('No hay recepciones para exportar en esta fecha.'); return; }
+  const { jsPDF } = window.jspdf, doc = new jsPDF({ orientation: 'portrait', unit: 'pt', format: 'a4' });
+  doc.setFontSize(14); doc.text(`Recepción — ${recFecha()}`, 40, 40);
+  doc.autoTable({ startY: 60, head: [['Tipo', 'Estado', 'N°', 'Pallet', 'Hora', 'Usuario']], body: rows.map(r => [r.Tipo, r.Estado, r['N°'], r.Pallet, r.Hora, r.Usuario]), styles: { fontSize: 9 }, headStyles: { fillColor: [35,134,54] } });
+  doc.setFontSize(10); doc.text('Total pallets: ' + rows.length, 40, doc.lastAutoTable.finalY + 20);
+  doc.setFontSize(9); doc.text('By: Vxniel', 40, doc.internal.pageSize.getHeight() - 20);
+  doc.save(`Recepcion(${recFecha()}).pdf`);
 }
 
 // ===== Conteo interno =====
