@@ -3380,21 +3380,21 @@ function nuevoProductoSave() {
       <div class="mod-step-label">🗓️ Planificación</div>
       <div class="mod-step-desc">Organiza quién hace qué en cada turno y la agenda de tareas de la bodega.</div>
       <div style="display:flex;margin-top:10px">
-        <button type="button" class="jaula-btn" id="plan-btn-personal" style="margin-right:8px" onclick="planModo('personal')">👥 Personal por turno</button>
+        <button type="button" class="jaula-btn" id="plan-btn-personal" style="margin-right:8px" onclick="planModo('personal')">👥 Personal del turno</button>
         <button type="button" class="jaula-btn" id="plan-btn-tareas" onclick="planModo('tareas')">✅ Calendario de tareas</button>
       </div>
     </div>
 
     <div id="plan-personal">
       <div class="mod-card">
-        <div class="mod-step-desc" style="margin-bottom:6px">📅 Día <span id="plan-dia" style="color:#58a6ff;font-weight:700;text-transform:capitalize"></span></div>
+        <div class="mod-step-desc" style="margin-bottom:6px">📅 Día (turno mañana) <span id="plan-dia" style="color:#58a6ff;font-weight:700;text-transform:capitalize"></span></div>
         <div class="sbox"><span class="sico">📅</span><input id="plan-date" type="date" onchange="renderPlanPersonal()"/></div>
         <div class="mod-step-desc" style="margin:12px 0 6px">➕ Asignar persona</div>
         <div class="sbox"><span class="sico">👤</span><input id="plan-persona" type="text" autocomplete="off" placeholder="Nombre de la persona"/></div>
-        <div style="display:flex;margin-top:8px">
-          <select id="plan-turno" style="flex:1;margin-right:8px;background:#0d1117;color:#fff;border:1px solid #30363d;border-radius:8px;padding:10px"><option>Mañana</option><option>Tarde</option><option>Noche</option></select>
-          <select id="plan-tarea" style="flex:1;background:#0d1117;color:#fff;border:1px solid #30363d;border-radius:8px;padding:10px"><option>Recepción</option><option>Picking</option><option>Despacho</option><option>Reposición</option><option>Conteo</option><option>Packing</option><option>Otro</option></select>
-        </div>
+        <div class="mod-step-desc" style="margin:10px 0 4px">Tarea principal</div>
+        <select id="plan-tarea" style="width:100%;background:#0d1117;color:#fff;border:1px solid #30363d;border-radius:8px;padding:10px"><option>Picking</option><option>Reposición: Líquidos</option><option>Reposición: Zona Zero</option><option>Reposición: Galletas</option><option>Reposición: Pallet resmas (sin caja)</option><option>Armado de caja (Zona Zero)</option><option>Limpieza (cartones y zona)</option><option>Responsable de piso</option><option>Stock máximo en picking</option><option>Otro</option></select>
+        <div class="mod-step-desc" style="margin:10px 0 4px">Tareas secundarias (opcional)</div>
+        <div id="plan-sec" style="display:flex;flex-wrap:wrap"><label style="display:block;background:#0d1117;border:1px solid #30363d;border-radius:8px;padding:6px 10px;margin:0 6px 6px 0;font-size:12px"><input type="checkbox" value="Reposición: Líquidos" style="margin-right:6px"/>Reposición: Líquidos</label><label style="display:block;background:#0d1117;border:1px solid #30363d;border-radius:8px;padding:6px 10px;margin:0 6px 6px 0;font-size:12px"><input type="checkbox" value="Reposición: Zona Zero" style="margin-right:6px"/>Reposición: Zona Zero</label><label style="display:block;background:#0d1117;border:1px solid #30363d;border-radius:8px;padding:6px 10px;margin:0 6px 6px 0;font-size:12px"><input type="checkbox" value="Reposición: Galletas" style="margin-right:6px"/>Reposición: Galletas</label><label style="display:block;background:#0d1117;border:1px solid #30363d;border-radius:8px;padding:6px 10px;margin:0 6px 6px 0;font-size:12px"><input type="checkbox" value="Reposición: Pallet resmas (sin caja)" style="margin-right:6px"/>Reposición: Pallet resmas (sin caja)</label><label style="display:block;background:#0d1117;border:1px solid #30363d;border-radius:8px;padding:6px 10px;margin:0 6px 6px 0;font-size:12px"><input type="checkbox" value="Armado de caja (Zona Zero)" style="margin-right:6px"/>Armado de caja (Zona Zero)</label><label style="display:block;background:#0d1117;border:1px solid #30363d;border-radius:8px;padding:6px 10px;margin:0 6px 6px 0;font-size:12px"><input type="checkbox" value="Limpieza (cartones y zona)" style="margin-right:6px"/>Limpieza (cartones y zona)</label><label style="display:block;background:#0d1117;border:1px solid #30363d;border-radius:8px;padding:6px 10px;margin:0 6px 6px 0;font-size:12px"><input type="checkbox" value="Responsable de piso" style="margin-right:6px"/>Responsable de piso</label><label style="display:block;background:#0d1117;border:1px solid #30363d;border-radius:8px;padding:6px 10px;margin:0 6px 6px 0;font-size:12px"><input type="checkbox" value="Stock máximo en picking" style="margin-right:6px"/>Stock máximo en picking</label></div>
         <div class="sbox" style="margin-top:8px"><span class="sico">📝</span><input id="plan-nota" type="text" autocomplete="off" placeholder="Nota (opcional)" onkeydown="if(event.key==='Enter'||event.keyCode===13){event.preventDefault();planAgregarPersona();}"/></div>
         <button class="mod-confirm-btn" style="margin-top:10px" onclick="planAgregarPersona()">➕ Agregar</button>
         <div id="plan-err" style="font-size:12px;color:#f85149;margin-top:6px;display:none"></div>
@@ -8198,21 +8198,23 @@ function planModo(m) {
   if (m === 'personal') renderPlanPersonal(); else renderPlanTareas();
 }
 function planFecha() { return document.getElementById('plan-date').value; }
+function planSecSel() { return Array.prototype.slice.call(document.querySelectorAll('#plan-sec input:checked')).map(c => c.value); }
 function planAgregarPersona() {
   planErr('plan-err', '');
   const f = planFecha(), n = (document.getElementById('plan-persona').value || '').trim();
   if (!f) { planErr('plan-err', 'Elige el día.'); return; }
   if (!n) { planErr('plan-err', 'Escribe el nombre de la persona.'); return; }
-  const a = planLoad(PLP_KEY), turno = document.getElementById('plan-turno').value, tarea = document.getElementById('plan-tarea').value;
-  if (a.some(x => x.fecha === f && x.turno === turno && x.persona.toLowerCase() === n.toLowerCase() && x.tarea === tarea)) { planErr('plan-err', n + ' ya está asignado/a a ' + tarea + ' en el turno ' + turno + '.'); return; }
-  a.push({ id: Date.now() + Math.floor(Math.random() * 1000), fecha: f, persona: n, turno: turno, tarea: tarea, nota: (document.getElementById('plan-nota').value || '').trim() });
+  const a = planLoad(PLP_KEY), tarea = document.getElementById('plan-tarea').value, sec = planSecSel().filter(t => t !== tarea);
+  if (a.some(x => x.fecha === f && x.persona.toLowerCase() === n.toLowerCase())) { planErr('plan-err', n + ' ya está asignado/a este día. Bórralo para cambiar su tarea.'); return; }
+  a.push({ id: Date.now() + Math.floor(Math.random() * 1000), fecha: f, persona: n, tarea: tarea, sec: sec, nota: (document.getElementById('plan-nota').value || '').trim() });
   planSave(PLP_KEY, a);
   document.getElementById('plan-persona').value = ''; document.getElementById('plan-nota').value = '';
+  Array.prototype.forEach.call(document.querySelectorAll('#plan-sec input'), c => { c.checked = false; });
   renderPlanPersonal(); document.getElementById('plan-persona').focus();
 }
 function planBorrarPersona(id) {
   const a = planLoad(PLP_KEY), x = a.filter(r => r.id === id)[0]; if (!x) return;
-  if (!confirm('¿Quitar a ' + x.persona + ' (' + x.tarea + ', turno ' + x.turno + ') del plan?')) return;
+  if (!confirm('¿Quitar a ' + x.persona + ' (' + x.tarea + ') del plan?')) return;
   planSave(PLP_KEY, a.filter(r => r.id !== id)); renderPlanPersonal();
 }
 function planCopiarDia() {
@@ -8222,7 +8224,7 @@ function planCopiarDia() {
   const dest = planSumar(f, 1);
   if (!confirm('¿Copiar las ' + src.length + ' asignaciones de este día al ' + planNombreDia(dest) + ' ' + dest + '?')) return;
   let n = 0;
-  src.forEach(x => { if (!a.some(y => y.fecha === dest && y.turno === x.turno && y.tarea === x.tarea && y.persona.toLowerCase() === x.persona.toLowerCase())) { a.push({ id: Date.now() + Math.floor(Math.random() * 100000), fecha: dest, persona: x.persona, turno: x.turno, tarea: x.tarea, nota: x.nota }); n++; } });
+  src.forEach(x => { if (!a.some(y => y.fecha === dest && y.persona.toLowerCase() === x.persona.toLowerCase())) { a.push({ id: Date.now() + Math.floor(Math.random() * 100000), fecha: dest, persona: x.persona, tarea: x.tarea, sec: x.sec || [], nota: x.nota }); n++; } });
   planSave(PLP_KEY, a); document.getElementById('plan-date').value = dest; renderPlanPersonal();
   const e = document.getElementById('plan-err'); e.style.color = '#3fb950'; e.textContent = '✅ ' + n + ' asignaciones copiadas.'; e.style.display = 'block';
 }
@@ -8233,15 +8235,13 @@ function renderPlanPersonal() {
   const a = planLoad(PLP_KEY).filter(x => x.fecha === f);
   document.getElementById('plan-lista-titulo').textContent = 'Personal del día · ' + a.length + ' asignaciones';
   if (!a.length) { box.innerHTML = '<div style="font-size:12px;color:#8b949e">Nadie asignado este día.</div>'; return; }
-  box.innerHTML = ['Mañana', 'Tarde', 'Noche'].map(t => {
-    const g = a.filter(x => x.turno === t); if (!g.length) return '';
-    return '<div style="font-size:12px;color:#58a6ff;font-weight:700;margin:8px 0 4px">' + (t === 'Mañana' ? '🌅' : t === 'Tarde' ? '🌇' : '🌙') + ' ' + t + ' (' + g.length + ')</div>' + g.map(x => `<div style="display:flex;align-items:center;background:#0d1117;border:1px solid #30363d;border-radius:8px;padding:8px 10px;margin-bottom:6px"><span style="flex:1;font-size:13px"><b>${recEsc(x.persona)}</b> · ${recEsc(x.tarea)}${x.nota ? '<br><span style="color:#8b949e;font-size:11px">' + recEsc(x.nota) + '</span>' : ''}</span><button type="button" class="mod-back-btn" style="padding:4px 8px" onclick="planBorrarPersona(${x.id})">🗑️</button></div>`).join('');
-  }).join('');
+  a.sort((x, y) => (x.tarea === 'Picking' ? 0 : 1) - (y.tarea === 'Picking' ? 0 : 1));
+  box.innerHTML = a.map(x => `<div style="display:flex;align-items:center;background:#0d1117;border:1px solid ${x.tarea === 'Picking' ? '#238636' : '#30363d'};border-radius:8px;padding:8px 10px;margin-bottom:6px"><span style="flex:1;font-size:13px"><b>${recEsc(x.persona)}</b> · ${x.tarea === 'Picking' ? '🛒 ' : ''}${recEsc(x.tarea)}${x.sec && x.sec.length ? '<br><span style="color:#8b949e;font-size:11px">Secundarias: ' + x.sec.map(recEsc).join(', ') + '</span>' : ''}${x.nota ? '<br><span style="color:#8b949e;font-size:11px">' + recEsc(x.nota) + '</span>' : ''}</span><button type="button" class="mod-back-btn" style="padding:4px 8px" onclick="planBorrarPersona(${x.id})">🗑️</button></div>`).join('');
 }
 function planExportPersonal() {
   const f = planFecha(), a = planLoad(PLP_KEY).filter(x => x.fecha === f);
   if (!a.length) { alert('No hay personal asignado en esta fecha.'); return; }
-  const ws = XLSX.utils.json_to_sheet(a.map(x => ({ Fecha: x.fecha, Día: planNombreDia(f), Turno: x.turno, Persona: x.persona, Tarea: x.tarea, Nota: x.nota || '' })));
+  const ws = XLSX.utils.json_to_sheet(a.map(x => ({ Fecha: x.fecha, Día: planNombreDia(f), Turno: 'Mañana', Persona: x.persona, 'Tarea principal': x.tarea, 'Tareas secundarias': (x.sec || []).join(', '), Nota: x.nota || '' })));
   XLSX.utils.sheet_add_aoa(ws, [['By: Vxniel']], { origin: 'A' + (a.length + 3) });
   const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Personal');
   XLSX.writeFile(wb, 'Planificacion-personal(' + f + ').xlsx');
