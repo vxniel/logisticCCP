@@ -3390,7 +3390,7 @@ function nuevoProductoSave() {
       <div class="mod-card">
         <div class="mod-step-desc" style="margin-bottom:6px">📅 Día (turno mañana) <span id="plan-dia" style="color:#58a6ff;font-weight:700;text-transform:capitalize"></span></div>
         <div class="sbox"><span class="sico">📅</span><input id="plan-date" type="date" onchange="renderPlanPersonal()"/></div>
-        <div class="mod-step-desc" style="margin:12px 0 6px">➕ Asignar persona</div>
+        <div id="plan-form-asignar"><div class="mod-step-desc" style="margin:12px 0 6px">➕ Asignar persona</div>
         <div class="sbox"><span class="sico">👤</span><input id="plan-persona" type="text" autocomplete="off" placeholder="Nombre de la persona"/></div>
         <div class="mod-step-desc" style="margin:10px 0 4px">Tarea principal</div>
         <select id="plan-tarea" style="width:100%;background:#0d1117;color:#fff;border:1px solid #30363d;border-radius:8px;padding:10px"><option>Picking</option><option>Reposición: Líquidos</option><option>Reposición: Zona Zero</option><option>Reposición: Galletas</option><option>Reposición: Pallet resmas (sin caja)</option><option>Armado de caja (Zona Zero)</option><option>Limpieza (cartones y zona)</option><option>Responsable de piso</option><option>Stock máximo en picking</option><option>Otro</option></select>
@@ -3398,6 +3398,7 @@ function nuevoProductoSave() {
         <div id="plan-sec" style="display:flex;flex-wrap:wrap"><label style="display:block;background:#0d1117;border:1px solid #30363d;border-radius:8px;padding:6px 10px;margin:0 6px 6px 0;font-size:12px"><input type="checkbox" value="Reposición: Líquidos" style="margin-right:6px"/>Reposición: Líquidos</label><label style="display:block;background:#0d1117;border:1px solid #30363d;border-radius:8px;padding:6px 10px;margin:0 6px 6px 0;font-size:12px"><input type="checkbox" value="Reposición: Zona Zero" style="margin-right:6px"/>Reposición: Zona Zero</label><label style="display:block;background:#0d1117;border:1px solid #30363d;border-radius:8px;padding:6px 10px;margin:0 6px 6px 0;font-size:12px"><input type="checkbox" value="Reposición: Galletas" style="margin-right:6px"/>Reposición: Galletas</label><label style="display:block;background:#0d1117;border:1px solid #30363d;border-radius:8px;padding:6px 10px;margin:0 6px 6px 0;font-size:12px"><input type="checkbox" value="Reposición: Pallet resmas (sin caja)" style="margin-right:6px"/>Reposición: Pallet resmas (sin caja)</label><label style="display:block;background:#0d1117;border:1px solid #30363d;border-radius:8px;padding:6px 10px;margin:0 6px 6px 0;font-size:12px"><input type="checkbox" value="Armado de caja (Zona Zero)" style="margin-right:6px"/>Armado de caja (Zona Zero)</label><label style="display:block;background:#0d1117;border:1px solid #30363d;border-radius:8px;padding:6px 10px;margin:0 6px 6px 0;font-size:12px"><input type="checkbox" value="Limpieza (cartones y zona)" style="margin-right:6px"/>Limpieza (cartones y zona)</label><label style="display:block;background:#0d1117;border:1px solid #30363d;border-radius:8px;padding:6px 10px;margin:0 6px 6px 0;font-size:12px"><input type="checkbox" value="Responsable de piso" style="margin-right:6px"/>Responsable de piso</label><label style="display:block;background:#0d1117;border:1px solid #30363d;border-radius:8px;padding:6px 10px;margin:0 6px 6px 0;font-size:12px"><input type="checkbox" value="Stock máximo en picking" style="margin-right:6px"/>Stock máximo en picking</label></div>
         <div class="sbox" style="margin-top:8px"><span class="sico">📝</span><input id="plan-nota" type="text" autocomplete="off" placeholder="Nota (opcional)" onkeydown="if(event.key==='Enter'||event.keyCode===13){event.preventDefault();planAgregarPersona();}"/></div>
         <button class="mod-confirm-btn" style="margin-top:10px" onclick="planAgregarPersona()">➕ Agregar</button>
+        </div>
         <div id="plan-err" style="font-size:12px;color:#f85149;margin-top:6px;display:none"></div>
       </div>
       <div class="mod-card">
@@ -3409,14 +3410,14 @@ function nuevoProductoSave() {
           <button type="button" class="mod-back-btn" onclick="planMesNav(1)">›</button>
         </div>
         <div id="plan-mes-reparto" style="margin-top:10px"></div>
-        <button class="mod-confirm-btn" style="margin-top:10px" onclick="planGenerarMes()">📅 Generar plan del mes (lun–vie)</button>
+        <button class="mod-confirm-btn" id="plan-btn-generar" style="margin-top:10px" onclick="planGenerarMes()">📅 Generar plan del mes (lun–vie)</button>
         <div id="plan-mes-msg" style="font-size:12px;margin-top:6px;display:none"></div>
       </div>
       <div class="mod-card">
         <div class="mod-step-label" id="plan-lista-titulo">Personal del día</div>
         <div id="plan-lista" style="margin-top:10px"></div>
         <div style="display:flex;margin-top:12px;flex-wrap:wrap">
-          <button class="mod-back-btn" style="margin:0 8px 8px 0" onclick="planCopiarDia()">📋 Copiar al día siguiente</button>
+          <button class="mod-back-btn" id="plan-btn-copiar" style="margin:0 8px 8px 0" onclick="planCopiarDia()">📋 Copiar al día siguiente</button>
           <button class="mod-back-btn" style="margin:0 8px 8px 0" onclick="planExportPersonal()">📊 Exportar Excel</button>
         </div>
       </div>
@@ -3429,12 +3430,12 @@ function nuevoProductoSave() {
           <div id="plan-sem-titulo" style="flex:1;text-align:center;font-weight:700;font-size:13px"></div>
           <button type="button" class="mod-back-btn" onclick="planSemana(1)">›</button>
         </div>
-        <div class="mod-step-desc" style="margin:12px 0 6px">➕ Nueva tarea</div>
+        <div id="plan-form-tarea"><div class="mod-step-desc" style="margin:12px 0 6px">➕ Nueva tarea</div>
         <div class="sbox"><span class="sico">📅</span><input id="plan-tar-fecha" type="date"/></div>
         <div class="sbox" style="margin-top:8px"><span class="sico">✅</span><input id="plan-tar-titulo" type="text" autocomplete="off" placeholder="Tarea (ej. conteo pasillo 3)"/></div>
         <div class="sbox" style="margin-top:8px"><span class="sico">👤</span><input id="plan-tar-resp" type="text" autocomplete="off" placeholder="Responsable (opcional)" onkeydown="if(event.key==='Enter'||event.keyCode===13){event.preventDefault();planAgregarTarea();}"/></div>
         <button class="mod-confirm-btn" style="margin-top:10px" onclick="planAgregarTarea()">➕ Agregar tarea</button>
-        <div id="plan-tar-err" style="font-size:12px;color:#f85149;margin-top:6px;display:none"></div>
+        <div id="plan-tar-err" style="font-size:12px;color:#f85149;margin-top:6px;display:none"></div></div>
       </div>
       <div class="mod-card">
         <div id="plan-semana"></div>
@@ -3442,7 +3443,7 @@ function nuevoProductoSave() {
       </div>
     </div>
     <div id="plan-stock" style="display:none">
-      <div class="mod-card">
+      <div class="mod-card" id="plan-sm-card">
         <div class="mod-step-label">📦 Stock máximo en picking</div>
         <div class="mod-step-desc">Busca el producto y asigna cuántas unidades como máximo debe tener en su ubicación de picking.</div>
         <div class="sbox" style="margin-top:10px"><span class="sico">🔍</span><input id="plan-sm-q" type="text" autocomplete="off" placeholder="Código, descripción o código de barras" oninput="planSMBuscar()"/></div>
@@ -8265,7 +8266,16 @@ function planSumar(iso, n) { const d = planDate(iso); d.setDate(d.getDate() + n)
 function planLunesDe(iso) { const d = planDate(iso), w = (d.getDay() + 6) % 7; d.setDate(d.getDate() - w); return planISO(d); }
 function planNombreDia(iso) { return ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'][planDate(iso).getDay()]; }
 function planErr(id, m) { const e = document.getElementById(id); e.textContent = m || ''; e.style.display = m ? 'block' : 'none'; }
+function planEdita() { return USUARIOS_COMPLETOS.indexOf(String(window._loggedUser || '').toUpperCase()) >= 0; }
+function planAplicarPermiso() {
+  const ed = planEdita(), sh = (id, v) => { const e = document.getElementById(id); if (e) e.style.display = v ? '' : 'none'; };
+  sh('plan-form-asignar', ed); sh('plan-btn-generar', ed); sh('plan-btn-copiar', ed); sh('plan-form-tarea', ed); sh('plan-sm-card', ed);
+  const t = document.querySelector('#plan-personal .mod-step-desc'); 
+  let av = document.getElementById('plan-aviso-ro');
+  if (!ed && !av) { av = document.createElement('div'); av.id = 'plan-aviso-ro'; av.style.cssText = 'font-size:11px;color:#8b949e;margin-top:8px'; av.textContent = '👁️ Puedes ver el plan y marcar las tareas completadas.'; const c = document.querySelector('#section-planificacion .mod-card'); c.appendChild(av); }
+}
 function planInit() {
+  planAplicarPermiso();
   if (!planLunes) planLunes = planLunesDe(planISO(new Date()));
   planModo(planModoAct);
 }
@@ -8282,6 +8292,7 @@ function planModo(m) {
 function planFecha() { return document.getElementById('plan-date').value; }
 function planSecSel() { return Array.prototype.slice.call(document.querySelectorAll('#plan-sec input:checked')).map(c => c.value); }
 function planAgregarPersona() {
+  if (!planEdita()) return;
   planErr('plan-err', '');
   const f = planFecha(), n = (document.getElementById('plan-persona').value || '').trim();
   if (!f) { planErr('plan-err', 'Elige el día.'); return; }
@@ -8295,11 +8306,13 @@ function planAgregarPersona() {
   renderPlanPersonal(); document.getElementById('plan-persona').focus();
 }
 function planBorrarPersona(id) {
+  if (!planEdita()) return;
   const a = planLoad(PLP_KEY), x = a.filter(r => r.id === id)[0]; if (!x) return;
   if (!confirm('¿Quitar a ' + x.persona + ' (' + x.tarea + ') del plan?')) return;
   planSave(PLP_KEY, a.filter(r => r.id !== id)); renderPlanPersonal();
 }
 function planCopiarDia() {
+  if (!planEdita()) return;
   const f = planFecha(); if (!f) return;
   const a = planLoad(PLP_KEY), src = a.filter(x => x.fecha === f);
   if (!src.length) { planErr('plan-err', 'No hay personal asignado este día para copiar.'); return; }
@@ -8338,7 +8351,7 @@ function renderPlanPersonal() {
   a.sort((x, y) => { const zx = orden.indexOf(planZonaDe(x.fecha, x.persona)), zy = orden.indexOf(planZonaDe(y.fecha, y.persona)); return (zx < 0 ? 9 : zx) - (zy < 0 ? 9 : zy); });
   box.innerHTML = a.map(x => {
     const z = planZonaDe(x.fecha, x.persona);
-    return `<div style="background:#0d1117;border:1px solid #30363d;border-radius:8px;padding:8px 10px;margin-bottom:8px"><div style="display:flex;align-items:center"><span style="flex:1;font-size:13px"><b>${recEsc(x.persona)}</b>${z ? ' <span style="color:#d29922;font-size:11px;font-weight:700">👑 Encargado Zona ' + planNomZona(z) + '</span>' : ''}</span><button type="button" class="mod-back-btn" style="padding:4px 8px" onclick="planBorrarPersona(${x.id})">🗑️</button></div>` +
+    return `<div style="background:#0d1117;border:1px solid #30363d;border-radius:8px;padding:8px 10px;margin-bottom:8px"><div style="display:flex;align-items:center"><span style="flex:1;font-size:13px"><b>${recEsc(x.persona)}</b>${z ? ' <span style="color:#d29922;font-size:11px;font-weight:700">👑 Encargado Zona ' + planNomZona(z) + '</span>' : ''}</span>${planEdita() ? '<button type="button" class="mod-back-btn" style="padding:4px 8px" onclick="planBorrarPersona(' + x.id + ')">🗑️</button>' : ''}</div>` +
       planFuncs(x).map((fn, i) => { const r = h[x.fecha + '_' + planSlug(x.persona) + '_' + planSlug(fn)]; return `<div style="display:flex;align-items:center;margin-top:6px;padding:6px 8px;border-radius:6px;background:${r ? '#0f2a17' : '#161b22'}"><input type="checkbox" ${r ? 'checked' : ''} onchange="planHecho(${x.id},${i})" style="width:22px;height:22px;margin-right:10px"/><span style="flex:1;font-size:12px;${r ? 'text-decoration:line-through;color:#8b949e' : ''}">${i === 0 ? '🛒 ' : ''}${recEsc(fn)}${i === 0 ? ' <span style="color:#6e7681">(principal)</span>' : ''}${r ? '<br><span style="font-size:10px;color:#3fb950;text-decoration:none">✔ ' + recEsc(r.u) + ' · ' + recHora(r.ts) + '</span>' : ''}</span></div>`; }).join('') +
       (x.nota ? '<div style="color:#8b949e;font-size:11px;margin-top:6px">📝 ' + recEsc(x.nota) + '</div>' : '') + '</div>';
   }).join('');
@@ -8374,6 +8387,7 @@ function renderPlanMes() {
   box.innerHTML = planRepartoMes(mk).map(x => `<div style="background:#0d1117;border:1px solid #30363d;border-radius:8px;padding:8px 10px;margin-bottom:6px;font-size:12px"><b style="color:#58a6ff">${recEsc(x.persona)}</b> <span style="color:#d29922;font-weight:700">· 👑 Encargado Zona ${x.zona === 'VA' ? 'Va' : x.zona}</span> <span style="color:#8b949e">· ${x.funciones.length + 1} funciones</span><br>🛒 Picking${x.funciones.map(f => '<br>• ' + recEsc(f)).join('')}</div>`).join('');
 }
 function planGenerarMes() {
+  if (!planEdita()) return;
   const mk = planMesAct(), p = mk.split('-'), y = +p[0], mo = +p[1], m = document.getElementById('plan-mes-msg');
   const rep = planRepartoMes(mk), dias = [];
   for (let d = 1; d <= 31; d++) { const dt = new Date(y, mo - 1, d); if (dt.getMonth() !== mo - 1) break; const w = dt.getDay(); if (w >= 1 && w <= 5) dias.push(planISO(dt)); }
@@ -8403,6 +8417,7 @@ function planSMBuscar() {
   box.innerHTML = r.length ? r.map(d => `<div onclick="planSMElegir('${recEsc(d.cod)}')" style="background:#0d1117;border:1px solid #30363d;border-radius:8px;padding:8px 10px;margin-bottom:6px;font-size:12px"><b>${recEsc(d.cod)}</b> · ${recEsc(d.desc)}<br><span style="color:#8b949e">${recEsc(psmPicking(d))}</span></div>`).join('') : '<div style="font-size:12px;color:#8b949e">Sin resultados.</div>';
 }
 function planSMElegir(cod) {
+  if (!planEdita()) return;
   const d = psmProd(cod); if (!d) return;
   planSMCod = String(d.cod); planErr('plan-sm-err', '');
   const m = psmLoad()[planSMCod], emb = d.emb > 0 ? d.emb : 0;
@@ -8413,6 +8428,7 @@ function planSMElegir(cod) {
   setTimeout(function() { const v = document.getElementById('plan-sm-val'); v.focus(); v.select(); }, 30);
 }
 function planSMGuardar() {
+  if (!planEdita()) return;
   planErr('plan-sm-err', '');
   if (!planSMCod) return;
   const d = psmProd(planSMCod), n = parseInt(document.getElementById('plan-sm-val').value, 10), cajas = document.getElementById('plan-sm-uni').value === 'c';
@@ -8427,6 +8443,7 @@ function planSMGuardar() {
   const e = document.getElementById('plan-sm-err'); e.style.color = '#3fb950'; e.textContent = '✅ Máximo guardado: ' + u + ' unidades.'; e.style.display = 'block';
 }
 function planSMQuitar(cod) {
+  if (!planEdita()) return;
   const o = psmLoad(), d = psmProd(cod); if (!o[cod]) return;
   if (!confirm('¿Quitar el máximo de ' + cod + (d ? ' (' + d.desc + ')' : '') + '?')) return;
   delete o[cod]; psmSave(o); renderPlanSM();
@@ -8437,7 +8454,7 @@ function renderPlanSM() {
   document.getElementById('plan-sm-titulo').textContent = 'Máximos asignados · ' + ks.length;
   if (!ks.length) { box.innerHTML = '<div style="font-size:12px;color:#8b949e">Aún no hay máximos asignados.</div>'; return; }
   const rows = ks.map(k => ({ k: k, d: psmProd(k), m: o[k] })).sort((a, b) => String(a.d ? a.d.desc : a.k) < String(b.d ? b.d.desc : b.k) ? -1 : 1);
-  box.innerHTML = rows.map(r => { const emb = r.d && r.d.emb > 0 ? r.d.emb : 0; return `<div style="display:flex;align-items:center;background:#0d1117;border:1px solid #30363d;border-radius:8px;padding:8px 10px;margin-bottom:6px"><span style="flex:1;font-size:12px" onclick="planSMElegir('${recEsc(r.k)}');planSMScroll()"><b>${recEsc(r.k)}</b> · ${recEsc(r.d ? r.d.desc : '(producto no encontrado)')}<br><span style="color:#58a6ff;font-weight:700">Máx ${r.m.u} un.${emb ? ' (' + (Math.round(r.m.u / emb * 10) / 10) + ' cajas)' : ''}</span> <span style="color:#8b949e">${r.d ? recEsc(psmPicking(r.d)) : ''}</span></span><button type="button" class="mod-back-btn" style="padding:4px 8px" onclick="planSMQuitar('${recEsc(r.k)}')">🗑️</button></div>`; }).join('');
+  box.innerHTML = rows.map(r => { const emb = r.d && r.d.emb > 0 ? r.d.emb : 0; return `<div style="display:flex;align-items:center;background:#0d1117;border:1px solid #30363d;border-radius:8px;padding:8px 10px;margin-bottom:6px"><span style="flex:1;font-size:12px" ${planEdita() ? 'onclick="planSMElegir(\'' + recEsc(r.k) + '\');planSMScroll()"' : ''}><b>${recEsc(r.k)}</b> · ${recEsc(r.d ? r.d.desc : '(producto no encontrado)')}<br><span style="color:#58a6ff;font-weight:700">Máx ${r.m.u} un.${emb ? ' (' + (Math.round(r.m.u / emb * 10) / 10) + ' cajas)' : ''}</span> <span style="color:#8b949e">${r.d ? recEsc(psmPicking(r.d)) : ''}</span></span>${planEdita() ? '<button type="button" class="mod-back-btn" style="padding:4px 8px" onclick="planSMQuitar(\'' + recEsc(r.k) + '\')">🗑️</button>' : ''}</div>`; }).join('');
 }
 function planSMScroll() { try { document.getElementById('plan-sm-sel').scrollIntoView(); } catch(e) {} }
 function planSMExport() {
@@ -8451,6 +8468,7 @@ function planSMExport() {
 
 function planSemana(n) { planLunes = planSumar(planLunes, 7 * n); renderPlanTareas(); }
 function planAgregarTarea() {
+  if (!planEdita()) return;
   planErr('plan-tar-err', '');
   const f = document.getElementById('plan-tar-fecha').value, t = (document.getElementById('plan-tar-titulo').value || '').trim();
   if (!f) { planErr('plan-tar-err', 'Elige la fecha.'); return; }
@@ -8466,6 +8484,7 @@ function planToggleTarea(id) {
   x.hecho = !x.hecho; x.hechoPor = x.hecho ? recUser() : null; planSave(PLT_KEY, a); renderPlanTareas();
 }
 function planBorrarTarea(id) {
+  if (!planEdita()) return;
   const a = planLoad(PLT_KEY), x = a.filter(r => r.id === id)[0]; if (!x) return;
   if (!confirm('¿Borrar la tarea "' + x.titulo + '"?')) return;
   planSave(PLT_KEY, a.filter(r => r.id !== id)); renderPlanTareas();
@@ -8480,7 +8499,7 @@ function renderPlanTareas() {
     const f = planSumar(planLunes, i), g = a.filter(x => x.fecha === f);
     if (i >= 6 && !g.length) continue;
     h += '<div style="margin-bottom:10px"><div style="font-size:12px;font-weight:700;color:' + (f === hoy ? '#3fb950' : '#58a6ff') + ';text-transform:capitalize">' + planNombreDia(f) + ' ' + f.slice(8) + '/' + f.slice(5, 7) + (f === hoy ? ' · hoy' : '') + '</div>' +
-      (g.length ? g.map(x => `<div style="display:flex;align-items:center;background:#0d1117;border:1px solid #30363d;border-radius:8px;padding:8px 10px;margin-top:4px"><input type="checkbox" ${x.hecho ? 'checked' : ''} onchange="planToggleTarea(${x.id})" style="width:20px;height:20px;margin-right:10px"/><span style="flex:1;font-size:13px;${x.hecho ? 'text-decoration:line-through;color:#8b949e' : ''}">${recEsc(x.titulo)}${x.resp ? '<br><span style="color:#8b949e;font-size:11px">👤 ' + recEsc(x.resp) + '</span>' : ''}</span><button type="button" class="mod-back-btn" style="padding:4px 8px" onclick="planBorrarTarea(${x.id})">🗑️</button></div>`).join('') : '<div style="font-size:11px;color:#6e7681;margin-top:2px">Sin tareas</div>') + '</div>';
+      (g.length ? g.map(x => `<div style="display:flex;align-items:center;background:#0d1117;border:1px solid #30363d;border-radius:8px;padding:8px 10px;margin-top:4px"><input type="checkbox" ${x.hecho ? 'checked' : ''} onchange="planToggleTarea(${x.id})" style="width:20px;height:20px;margin-right:10px"/><span style="flex:1;font-size:13px;${x.hecho ? 'text-decoration:line-through;color:#8b949e' : ''}">${recEsc(x.titulo)}${x.resp ? '<br><span style="color:#8b949e;font-size:11px">👤 ' + recEsc(x.resp) + '</span>' : ''}</span>${planEdita() ? '<button type="button" class="mod-back-btn" style="padding:4px 8px" onclick="planBorrarTarea(' + x.id + ')">🗑️</button>' : ''}</div>`).join('') : '<div style="font-size:11px;color:#6e7681;margin-top:2px">Sin tareas</div>') + '</div>';
   }
   box.innerHTML = h;
 }
