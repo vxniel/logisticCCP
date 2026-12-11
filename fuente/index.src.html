@@ -1965,7 +1965,7 @@ function irAAsignarNuevo(codigo) {
 
 // ── Permisos: solo estos usuarios tienen todas las funciones; el resto solo las libres ──
 const USUARIOS_COMPLETOS = ['VXNIEL','VURRA','VICTOR URRA','JCHUNG','PSEPULVEDA'];
-const TABS_LIBRES = ['buscar','modif','ubic','vcto','trazabilidad','consolidado','consec'];   // + asistente virtual (siempre disponible)
+const TABS_LIBRES = ['buscar','modif','ubic','vcto','trazabilidad','consolidado','consec','planificacion'];   // + asistente virtual (siempre disponible)
 function tabBloqueado(tab) {
   const u = String(window._loggedUser || '').toUpperCase();
   return !USUARIOS_COMPLETOS.includes(u) && !TABS_LIBRES.includes(tab);
